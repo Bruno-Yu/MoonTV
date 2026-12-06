@@ -1,12 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 'use client';
 
+import { LoaderCircle, LockKeyhole } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
 import { useSite } from '@/components/SiteProvider';
-import { ThemeToggle } from '@/components/ThemeToggle';
 
 function LoginPageClient() {
   const router = useRouter();
@@ -17,23 +15,22 @@ function LoginPageClient() {
   const [loading, setLoading] = useState(false);
   const { siteName } = useSite();
 
-  // 当 STORAGE_TYPE 不为空且不为 localstorage 时，要求输入用户名
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   const shouldAskUsername = storageType !== 'localstorage';
+  const enableRegister = process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true';
 
-  // 是否允许注册
-  const enableRegister =
-    process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true';
+  const redirectAfterSuccess = () => {
+    router.replace(searchParams.get('redirect') || '/');
+  };
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setError(null);
-
     if (!password || (shouldAskUsername && !username)) return;
 
     try {
       setLoading(true);
-      const res = await fetch('/api/login', {
+      const response = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -41,137 +38,167 @@ function LoginPageClient() {
           ...(shouldAskUsername ? { username } : {}),
         }),
       });
-
-      if (res.ok) {
-        const redirect = searchParams.get('redirect') || '/';
-        router.replace(redirect);
-      } else if (res.status === 401) {
-        setError('密码错误');
+      if (response.ok) {
+        redirectAfterSuccess();
+      } else if (response.status === 401) {
+        setError('密碼不正確，請再試一次。');
       } else {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error ?? '服务器错误');
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        setError(data.error ?? '伺服器暫時無法處理登入。');
       }
-    } catch (error) {
-      setError('网络错误，请稍后重试');
+    } catch {
+      setError('網路連線失敗，請稍後再試。');
     } finally {
       setLoading(false);
     }
   };
 
-  // 处理注册逻辑
   const handleRegister = async () => {
     setError(null);
     if (!password || !username) return;
-
     try {
       setLoading(true);
-      const res = await fetch('/api/register', {
+      const response = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
-
-      if (res.ok) {
-        const redirect = searchParams.get('redirect') || '/';
-        router.replace(redirect);
+      if (response.ok) {
+        redirectAfterSuccess();
       } else {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error ?? '服务器错误');
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        setError(data.error ?? '伺服器暫時無法完成註冊。');
       }
-    } catch (error) {
-      setError('网络错误，请稍后重试');
+    } catch {
+      setError('網路連線失敗，請稍後再試。');
     } finally {
       setLoading(false);
     }
   };
 
+  const fieldClasses =
+    'mt-2 h-12 w-full border border-cinema-line bg-cinema-bg px-4 text-cinema-text placeholder:text-cinema-muted focus:border-cinema-accent focus:outline-none focus:ring-1 focus:ring-cinema-accent';
+
   return (
-    <div className='relative min-h-screen flex items-center justify-center px-4 overflow-hidden'>
-      <div className='absolute top-4 right-4'>
-        <ThemeToggle />
-      </div>
-      <div className='relative z-10 w-full max-w-md rounded-3xl bg-gradient-to-b from-white/90 via-white/70 to-white/40 dark:from-zinc-900/90 dark:via-zinc-900/70 dark:to-zinc-900/40 backdrop-blur-xl shadow-2xl p-10 dark:border dark:border-zinc-800'>
-        <h1 className='text-green-600 tracking-tight text-center text-3xl font-extrabold mb-8 bg-clip-text drop-shadow-sm'>
+    <main className='relative grid min-h-screen overflow-hidden bg-cinema-bg text-cinema-text lg:grid-cols-[minmax(0,1.2fr)_minmax(420px,0.8fr)]'>
+      <div className='pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(255,178,63,0.15),transparent_28%),linear-gradient(120deg,transparent_0%,rgba(255,255,255,0.025)_50%,transparent_50%)]' />
+      <section className='relative hidden border-r border-cinema-line p-12 lg:flex lg:flex-col lg:justify-between'>
+        <p className='font-display text-3xl font-black uppercase tracking-tight'>
           {siteName}
-        </h1>
-        <form onSubmit={handleSubmit} className='space-y-8'>
-          {shouldAskUsername && (
-            <div>
-              <label htmlFor='username' className='sr-only'>
-                用户名
+        </p>
+        <div className='max-w-3xl'>
+          <p className='font-mono text-[11px] uppercase tracking-[0.3em] text-cinema-accent'>
+            Private screening room
+          </p>
+          <h1 className='mt-5 font-display text-[clamp(4rem,8vw,9rem)] font-black uppercase leading-[0.78] tracking-[-0.055em]'>
+            今晚
+            <br />
+            看什麼
+          </h1>
+          <p className='mt-8 max-w-md text-sm leading-7 text-cinema-muted'>
+            登入後繼續你的觀看進度、收藏與搜尋紀錄。MoonTV
+            不會在這裡顯示虛構的片單或來源狀態。
+          </p>
+        </div>
+        <p className='font-mono text-[9px] uppercase tracking-[0.24em] text-cinema-muted'>
+          MoonTV · marquee edition
+        </p>
+      </section>
+
+      <section className='relative flex items-center justify-center px-5 py-12 sm:px-10'>
+        <div className='w-full max-w-md border border-cinema-line bg-cinema-surface p-7 shadow-2xl sm:p-10'>
+          <LockKeyhole className='h-7 w-7 text-cinema-accent' />
+          <p className='mt-6 font-mono text-[10px] uppercase tracking-[0.25em] text-cinema-accent'>
+            Members only
+          </p>
+          <h2 className='mt-2 font-display text-5xl font-black uppercase tracking-tight'>
+            登入放映室
+          </h2>
+          <p className='mt-3 text-sm leading-6 text-cinema-muted'>
+            {shouldAskUsername
+              ? '輸入帳號與密碼以同步個人資料。'
+              : `輸入 ${siteName} 的存取密碼。`}
+          </p>
+
+          <form onSubmit={handleSubmit} className='mt-8 space-y-5'>
+            {shouldAskUsername && (
+              <label className='block font-mono text-[10px] uppercase tracking-widest text-cinema-muted'>
+                使用者名稱
+                <input
+                  id='username'
+                  type='text'
+                  autoComplete='username'
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  placeholder='輸入使用者名稱'
+                  className={fieldClasses}
+                />
               </label>
+            )}
+            <label className='block font-mono text-[10px] uppercase tracking-widest text-cinema-muted'>
+              存取密碼
               <input
-                id='username'
-                type='text'
-                autoComplete='username'
-                className='block w-full rounded-lg border-0 py-3 px-4 text-gray-900 dark:text-gray-100 shadow-sm ring-1 ring-white/60 dark:ring-white/20 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:ring-2 focus:ring-green-500 focus:outline-none sm:text-base bg-white/60 dark:bg-zinc-800/60 backdrop-blur'
-                placeholder='输入用户名'
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                id='password'
+                type='password'
+                autoComplete='current-password'
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder='輸入密碼'
+                className={fieldClasses}
               />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor='password' className='sr-only'>
-              密码
             </label>
-            <input
-              id='password'
-              type='password'
-              autoComplete='current-password'
-              className='block w-full rounded-lg border-0 py-3 px-4 text-gray-900 dark:text-gray-100 shadow-sm ring-1 ring-white/60 dark:ring-white/20 placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:ring-2 focus:ring-green-500 focus:outline-none sm:text-base bg-white/60 dark:bg-zinc-800/60 backdrop-blur'
-              placeholder='输入访问密码'
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
 
-          {error && (
-            <p className='text-sm text-red-600 dark:text-red-400'>{error}</p>
-          )}
-
-          {/* 登录 / 注册按钮 */}
-          {shouldAskUsername && enableRegister ? (
-            <div className='flex gap-4'>
-              <button
-                type='button'
-                onClick={handleRegister}
-                disabled={!password || !username || loading}
-                className='flex-1 inline-flex justify-center rounded-lg bg-blue-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
+            {error && (
+              <p
+                role='alert'
+                className='border border-cinema-accent/50 bg-cinema-accent/10 px-4 py-3 text-sm text-cinema-text'
               >
-                {loading ? '注册中...' : '注册'}
-              </button>
+                {error}
+              </p>
+            )}
+
+            <div
+              className={`grid gap-3 ${
+                shouldAskUsername && enableRegister ? 'sm:grid-cols-2' : ''
+              }`}
+            >
+              {shouldAskUsername && enableRegister && (
+                <button
+                  type='button'
+                  onClick={handleRegister}
+                  disabled={!password || !username || loading}
+                  className='border border-cinema-line px-5 py-3 font-mono text-xs font-bold uppercase tracking-widest text-cinema-text transition hover:border-cinema-accent disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cinema-accent'
+                >
+                  註冊
+                </button>
+              )}
               <button
                 type='submit'
                 disabled={
                   !password || loading || (shouldAskUsername && !username)
                 }
-                className='flex-1 inline-flex justify-center rounded-lg bg-green-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 hover:from-green-600 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
+                className='flex items-center justify-center bg-cinema-accent px-5 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white'
               >
-                {loading ? '登录中...' : '登录'}
+                {loading && (
+                  <LoaderCircle className='mr-2 h-4 w-4 animate-spin' />
+                )}
+                {loading ? '處理中…' : '進入 MoonTV'}
               </button>
             </div>
-          ) : (
-            <button
-              type='submit'
-              disabled={
-                !password || loading || (shouldAskUsername && !username)
-              }
-              className='inline-flex w-full justify-center rounded-lg bg-green-600 py-3 text-base font-semibold text-white shadow-lg transition-all duration-200 hover:from-green-600 hover:to-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
-            >
-              {loading ? '登录中...' : '登录'}
-            </button>
-          )}
-        </form>
-      </div>
-    </div>
+          </form>
+        </div>
+      </section>
+    </main>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={<div className='min-h-screen bg-cinema-bg' />}>
       <LoginPageClient />
     </Suspense>
   );

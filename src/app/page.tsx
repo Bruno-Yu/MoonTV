@@ -25,6 +25,7 @@ import { DoubanItem, DoubanResult } from '@/lib/types';
 import PageLayout from '@/components/PageLayout';
 import ScrollableRow from '@/components/ScrollableRow';
 import { useSite } from '@/components/SiteProvider';
+import { EmptyState } from '@/components/StatePanel';
 import { PosterArtwork } from '@/components/TextCover';
 import VideoCard from '@/components/VideoCard';
 
@@ -99,22 +100,16 @@ function LibraryGrid({
         )}
       </div>
       {items.length === 0 ? (
-        <div className='border border-dashed border-cinema-line px-6 py-20 text-center'>
-          <p className='font-display text-3xl font-bold'>
-            {kind === 'favorites' ? '收藏還是空的' : '還沒有觀看紀錄'}
-          </p>
-          <p className='mt-2 text-sm text-cinema-muted'>
-            {kind === 'favorites'
+        <EmptyState
+          eyebrow='Your library'
+          title={kind === 'favorites' ? '收藏還是空的' : '還沒有觀看紀錄'}
+          description={
+            kind === 'favorites'
               ? '找到喜歡的作品後，按下愛心就會出現在這裡。'
-              : '開始播放影片後，進度會保存在這裡。'}
-          </p>
-          <Link
-            href='/search'
-            className='mt-6 inline-flex bg-cinema-accent px-5 py-3 font-mono text-xs font-bold uppercase tracking-widest text-black focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white'
-          >
-            搜尋影片
-          </Link>
-        </div>
+              : '開始播放影片後，進度會保存在這裡。'
+          }
+          action={{ label: '搜尋影片', href: '/search' }}
+        />
       ) : (
         <div className='grid grid-cols-3 gap-x-3 gap-y-12 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-6 xl:grid-cols-7'>
           {items.map((item) => (
