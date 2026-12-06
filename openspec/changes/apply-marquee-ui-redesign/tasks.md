@@ -10,7 +10,7 @@
 
 ## 3. Layer 3 - Application shell
 
-- [ ] 3.1 Enforce accessible focus and reduced motion across the shell while applying the desktop header and four-item mobile tab bar; satisfy "Accessible dark shell" and "Existing platform contracts remain stable" with keyboard-accessible names, amber focus-visible styling, unchanged URLs/TV bridge/Android tree, focused tests, `pnpm test:ci`, and `pnpm pages:build`.
+- [x] 3.1 Enforce accessible focus and reduced motion across the shell while applying the desktop header and four-item mobile tab bar; satisfy "Accessible dark shell" and "Existing platform contracts remain stable" with keyboard-accessible names, amber focus-visible styling, unchanged URLs/TV bridge/Android tree, focused tests, `pnpm test:ci`, and `pnpm pages:build`.
 
 ## 4. Layer 4 - Home
 

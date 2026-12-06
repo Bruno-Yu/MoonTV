@@ -1,319 +1,105 @@
 'use client';
 
-import {
-  Ampersand,
-  Anvil,
-  BeerOff,
-  BellMinus,
-  Bomb,
-  Clover,
-  Film,
-  Home,
-  Menu,
-  MessageCircleHeart,
-  MountainSnow,
-  Search,
-  Star,
-  Swords,
-  Tv,
-  VenetianMask,
-} from 'lucide-react';
+import { ArrowLeft, Search, User } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useState,
-} from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 
 import { useSite } from './SiteProvider';
 
-interface SidebarContextType {
-  isCollapsed: boolean;
-}
-
-const SidebarContext = createContext<SidebarContextType>({
-  isCollapsed: false,
-});
-
-export const useSidebar = () => useContext(SidebarContext);
-
-// 可替换为你自己的 logo 图片
-const Logo = () => {
-  const { siteName } = useSite();
-  return (
-    <Link
-      href='/'
-      className='flex items-center justify-center h-16 select-none hover:opacity-80 transition-opacity duration-200'
-    >
-      <span className='text-2xl font-bold text-green-600 tracking-tight'>
-        {siteName}
-      </span>
-    </Link>
-  );
-};
-
 interface SidebarProps {
-  onToggle?: (collapsed: boolean) => void;
   activePath?: string;
 }
 
-// 在浏览器环境下通过全局变量缓存折叠状态，避免组件重新挂载时出现初始值闪烁
-declare global {
-  interface Window {
-    __sidebarCollapsed?: boolean;
-  }
-}
+const navItems = [
+  { label: '首頁', href: '/', match: '/' },
+  {
+    label: '片庫',
+    href: '/douban?type=movie&tag=热门&title=熱門電影',
+    match: '/douban',
+  },
+  { label: '收藏', href: '/?tab=favorites', match: 'favorites' },
+  { label: '觀看紀錄', href: '/?tab=history', match: 'history' },
+];
 
-const Sidebar = ({ onToggle, activePath = '/' }: SidebarProps) => {
-  const router = useRouter();
+export default function Sidebar({ activePath }: SidebarProps) {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  // 若同一次 SPA 会话中已经读取过折叠状态，则直接复用，避免闪烁
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    if (
-      typeof window !== 'undefined' &&
-      typeof window.__sidebarCollapsed === 'boolean'
-    ) {
-      return window.__sidebarCollapsed;
-    }
-    return false; // 默认展开
-  });
+  const router = useRouter();
+  const { siteName } = useSite();
+  const current = activePath || pathname;
 
-  // 首次挂载时读取 localStorage，以便刷新后仍保持上次的折叠状态
-  useLayoutEffect(() => {
-    const saved = localStorage.getItem('sidebarCollapsed');
-    if (saved !== null) {
-      const val = JSON.parse(saved);
-      setIsCollapsed(val);
-      window.__sidebarCollapsed = val;
-    }
-  }, []);
-
-  // 当折叠状态变化时，同步到 <html> data 属性，供首屏 CSS 使用
-  useLayoutEffect(() => {
-    if (typeof document !== 'undefined') {
-      if (isCollapsed) {
-        document.documentElement.dataset.sidebarCollapsed = 'true';
-      } else {
-        delete document.documentElement.dataset.sidebarCollapsed;
-      }
-    }
-  }, [isCollapsed]);
-
-  const [active, setActive] = useState(activePath);
-
-  useEffect(() => {
-    // 优先使用传入的 activePath
-    if (activePath) {
-      setActive(activePath);
-    } else {
-      // 否则使用当前路径
-      const getCurrentFullPath = () => {
-        const queryString = searchParams.toString();
-        return queryString ? `${pathname}?${queryString}` : pathname;
-      };
-      const fullPath = getCurrentFullPath();
-      setActive(fullPath);
-    }
-  }, [activePath, pathname, searchParams]);
-
-  const handleToggle = useCallback(() => {
-    const newState = !isCollapsed;
-    setIsCollapsed(newState);
-    localStorage.setItem('sidebarCollapsed', JSON.stringify(newState));
-    if (typeof window !== 'undefined') {
-      window.__sidebarCollapsed = newState;
-    }
-    onToggle?.(newState);
-  }, [isCollapsed, onToggle]);
-
-  const handleSearchClick = useCallback(() => {
-    router.push('/search');
-  }, [router]);
-
-  const contextValue = {
-    isCollapsed,
+  const isActive = (match: string) => {
+    if (match === '/') return current === '/';
+    if (match.startsWith('/')) return current.startsWith(match);
+    return current.includes(match);
   };
 
-  const menuItems = [
-    {
-      icon: Star,
-      label: '豆瓣 Top250',
-      href: '/douban?type=movie&tag=top250&title=豆瓣 Top250',
-    },
-    {
-      icon: Tv,
-      label: '熱門劇集',
-      href: '/douban?type=tv&tag=热门&title=热门剧集',
-    },
-    {
-      icon: Clover,
-      label: '綜藝',
-      href: '/douban?type=tv&tag=综艺&title=综艺',
-    },
-    { icon: Swords, label: '美劇', href: '/douban?type=tv&tag=美剧' },
-    {
-      icon: MessageCircleHeart,
-      label: '韓劇',
-      href: '/douban?type=tv&tag=韩剧',
-    },
-    { icon: MountainSnow, label: '日劇', href: '/douban?type=tv&tag=日剧' },
-    { icon: VenetianMask, label: '陸劇', href: '/douban?type=tv&tag=国产剧' },
-    { icon: Ampersand, label: '日漫', href: '/douban?type=tv&tag=日本动画' },
-    {
-      icon: Film,
-      label: '熱門電影',
-      href: '/douban?type=movie&tag=热门&title=热门电影',
-    },
-    { icon: Anvil, label: '華語電影', href: '/douban?type=movie&tag=华语' },
-    { icon: BeerOff, label: '歐美電影', href: '/douban?type=movie&tag=欧美' },
-    { icon: BellMinus, label: '韓國電影', href: '/douban?type=movie&tag=韩国' },
-    { icon: Bomb, label: '日本電影', href: '/douban?type=movie&tag=日本' },
-  ];
-
-  // const { siteName } = useSite();
-  // if (siteName !== 'MoonTV') {
-  //   menuItems.push({
-  //     icon: Github,
-  //     label: 'MoonTV',
-  //     href: 'https://github.com/senshinya/MoonTV',
-  //   });
-  // }
-
   return (
-    <SidebarContext.Provider value={contextValue}>
-      {/* 在移动端隐藏侧边栏 */}
-      <div className='hidden md:flex'>
-        <aside
-          data-sidebar
-          className={`fixed top-0 left-0 h-screen bg-white/40 backdrop-blur-xl transition-all duration-300 border-r border-gray-200/50 z-10 shadow-lg dark:bg-gray-900/70 dark:border-gray-700/50 ${
-            isCollapsed ? 'w-16' : 'w-64'
-          }`}
-          style={{
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-          }}
+    <header className='sticky top-0 z-40 border-b border-cinema-line bg-cinema-bg/90 backdrop-blur-xl'>
+      <div className='mx-auto flex h-[72px] max-w-[1600px] items-center gap-7 px-4 sm:px-8 lg:px-12'>
+        {current === '/play' && (
+          <button
+            type='button'
+            onClick={() => router.back()}
+            aria-label='返回上一頁'
+            className='hidden h-10 w-10 items-center justify-center rounded-full border border-cinema-line-strong text-cinema-muted transition hover:text-cinema-text md:flex'
+          >
+            <ArrowLeft className='h-5 w-5' />
+          </button>
+        )}
+
+        <Link
+          href='/'
+          aria-label={`${siteName} 首頁`}
+          className='flex shrink-0 items-center gap-2 font-display text-2xl font-black uppercase tracking-wide text-cinema-text'
         >
-          <div className='flex h-full flex-col'>
-            {/* 顶部 Logo 区域 */}
-            <div className='relative h-16'>
-              <div
-                className={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
-                  isCollapsed ? 'opacity-0' : 'opacity-100'
+          <span className='h-5 w-5 rounded-full bg-[radial-gradient(circle_at_35%_35%,#fff3d6,var(--cinema-accent)_55%,#b06d00)] shadow-[0_0_18px_rgba(255,178,63,.45)]' />
+          {siteName}
+        </Link>
+
+        <nav
+          aria-label='主要導覽'
+          className='hidden items-center gap-7 md:flex'
+        >
+          {navItems.map((item) => {
+            const active = isActive(item.match);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={`relative py-6 text-sm font-medium transition-colors ${
+                  active
+                    ? 'text-cinema-text after:absolute after:inset-x-0 after:bottom-3 after:h-0.5 after:rounded-full after:bg-cinema-accent'
+                    : 'text-cinema-muted hover:text-cinema-text'
                 }`}
               >
-                <div className='w-[calc(100%-4rem)] flex justify-center'>
-                  {!isCollapsed && <Logo />}
-                </div>
-              </div>
-              <button
-                onClick={handleToggle}
-                className={`absolute top-1/2 -translate-y-1/2 flex items-center justify-center w-8 h-8 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100/50 transition-colors duration-200 z-10 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700/50 ${
-                  isCollapsed ? 'left-1/2 -translate-x-1/2' : 'right-2'
-                }`}
-              >
-                <Menu className='h-4 w-4' />
-              </button>
-            </div>
-
-            {/* 首页和搜索导航 */}
-            <nav className='px-2 mt-4 space-y-1'>
-              <Link
-                href='/'
-                onClick={() => setActive('/')}
-                data-active={active === '/'}
-                className={`group flex items-center rounded-lg px-2 py-2 pl-4 text-gray-700 hover:bg-gray-100/30 hover:text-green-600 data-[active=true]:bg-green-500/20 data-[active=true]:text-green-700 font-medium transition-colors duration-200 min-h-[40px] dark:text-gray-300 dark:hover:text-green-400 dark:data-[active=true]:bg-green-500/10 dark:data-[active=true]:text-green-400 ${
-                  isCollapsed ? 'w-full max-w-none mx-0' : 'mx-0'
-                } gap-3 justify-start`}
-              >
-                <div className='w-4 h-4 flex items-center justify-center'>
-                  <Home className='h-4 w-4 text-gray-500 group-hover:text-green-600 data-[active=true]:text-green-700 dark:text-gray-400 dark:group-hover:text-green-400 dark:data-[active=true]:text-green-400' />
-                </div>
-                {!isCollapsed && (
-                  <span className='whitespace-nowrap transition-opacity duration-200 opacity-100'>
-                    首页
-                  </span>
-                )}
+                {item.label}
               </Link>
-              <Link
-                href='/search'
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleSearchClick();
-                  setActive('/search');
-                }}
-                data-active={active === '/search'}
-                className={`group flex items-center rounded-lg px-2 py-2 pl-4 text-gray-700 hover:bg-gray-100/30 hover:text-green-600 data-[active=true]:bg-green-500/20 data-[active=true]:text-green-700 font-medium transition-colors duration-200 min-h-[40px] dark:text-gray-300 dark:hover:text-green-400 dark:data-[active=true]:bg-green-500/10 dark:data-[active=true]:text-green-400 ${
-                  isCollapsed ? 'w-full max-w-none mx-0' : 'mx-0'
-                } gap-3 justify-start`}
-              >
-                <div className='w-4 h-4 flex items-center justify-center'>
-                  <Search className='h-4 w-4 text-gray-500 group-hover:text-green-600 data-[active=true]:text-green-700 dark:text-gray-400 dark:group-hover:text-green-400 dark:data-[active=true]:text-green-400' />
-                </div>
-                {!isCollapsed && (
-                  <span className='whitespace-nowrap transition-opacity duration-200 opacity-100'>
-                    搜索
-                  </span>
-                )}
-              </Link>
-            </nav>
+            );
+          })}
+        </nav>
 
-            {/* 菜单项 */}
-            <div className='flex-1 overflow-y-auto px-2 pt-4'>
-              <div className='space-y-1'>
-                {menuItems.map((item) => {
-                  // 检查当前路径是否匹配这个菜单项
-                  const typeMatch = item.href.match(/type=([^&]+)/)?.[1];
-                  const tagMatch = item.href.match(/tag=([^&]+)/)?.[1];
-
-                  // 解码URL以进行正确的比较
-                  const decodedActive = decodeURIComponent(active);
-                  const decodedItemHref = decodeURIComponent(item.href);
-
-                  const isActive =
-                    decodedActive === decodedItemHref ||
-                    (decodedActive.startsWith('/douban') &&
-                      decodedActive.includes(`type=${typeMatch}`) &&
-                      tagMatch &&
-                      decodedActive.includes(`tag=${tagMatch}`));
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.label}
-                      href={item.href}
-                      onClick={() => setActive(item.href)}
-                      data-active={isActive}
-                      className={`group flex items-center rounded-lg px-2 py-2 pl-4 text-sm text-gray-700 hover:bg-gray-100/30 hover:text-green-600 data-[active=true]:bg-green-500/20 data-[active=true]:text-green-700 transition-colors duration-200 min-h-[40px] dark:text-gray-300 dark:hover:text-green-400 dark:data-[active=true]:bg-green-500/10 dark:data-[active=true]:text-green-400 ${
-                        isCollapsed ? 'w-full max-w-none mx-0' : 'mx-0'
-                      } gap-3 justify-start`}
-                    >
-                      <div className='w-4 h-4 flex items-center justify-center'>
-                        <Icon className='h-4 w-4 text-gray-500 group-hover:text-green-600 data-[active=true]:text-green-700 dark:text-gray-400 dark:group-hover:text-green-400 dark:data-[active=true]:text-green-400' />
-                      </div>
-                      {!isCollapsed && (
-                        <span className='whitespace-nowrap transition-opacity duration-200 opacity-100'>
-                          {item.label}
-                        </span>
-                      )}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </aside>
-        <div
-          className={`transition-all duration-300 sidebar-offset ${
-            isCollapsed ? 'w-16' : 'w-64'
-          }`}
-        ></div>
+        <div className='ml-auto flex items-center gap-2'>
+          <Link
+            href='/search'
+            aria-label='搜尋片名'
+            className='hidden h-10 w-64 items-center gap-2 rounded-full border border-cinema-line bg-white/[0.06] px-4 text-sm text-cinema-faint transition hover:border-cinema-line-strong hover:text-cinema-muted lg:flex'
+          >
+            <Search className='h-4 w-4' />
+            搜尋片名
+            <kbd className='ml-auto rounded border border-cinema-line-strong px-1.5 py-0.5 font-mono text-[9px]'>
+              /
+            </kbd>
+          </Link>
+          <Link
+            href='/admin'
+            aria-label='我的帳號'
+            className='flex h-9 w-9 items-center justify-center rounded-full border border-cinema-line-strong bg-cinema-raised text-cinema-muted hover:text-cinema-text'
+          >
+            <User className='h-4 w-4' />
+          </Link>
+        </div>
       </div>
-    </SidebarContext.Provider>
+    </header>
   );
-};
-
-export default Sidebar;
+}

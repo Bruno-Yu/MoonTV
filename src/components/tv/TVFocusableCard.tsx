@@ -23,7 +23,7 @@ export function TVFocusableCard({
   row,
   col,
   parentRow,
-  focusStyle = 'ring-4 ring-green-500 ring-offset-2 dark:ring-offset-black scale-105 z-10',
+  focusStyle = 'ring-[3px] ring-cinema-accent ring-offset-4 ring-offset-cinema-bg scale-[1.06] shadow-[0_0_28px_rgba(255,178,63,.35)] z-10',
 }: TVFocusableCardProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { focusedId, setFocus } = useTVFocus();
