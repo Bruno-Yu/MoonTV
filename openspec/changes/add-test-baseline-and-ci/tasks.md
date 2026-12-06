@@ -1,13 +1,13 @@
 ## 1. Test tooling (branch `Bruno-Yu/test-1-tooling`)
 
-- [ ] 1.1 Record baseline coverage. Verify: numbers in the report.
-- [ ] 1.2 Add `test/helpers` (edge globals, signed cookie, fetch stub, sql.js D1, fake Redis) and coverage config; add `test:ci`. Verify: `pnpm test:ci` passes with existing tests.
+- [x] 1.1 Record baseline coverage. Verify: numbers in the report.
+- [x] 1.2 Add `test/helpers` (edge globals, signed cookie, fetch stub, sql.js D1, fake Redis) and coverage config; add `test:ci`. Verify: `pnpm test:ci` passes with existing tests.
 
 ## 2. Lib unit tests (branch `Bruno-Yu/test-2-lib`)
 
-- [ ] 2.1 downstream, image-helper, config, utils, fetchVideoDetail. Verify: `pnpm test src/lib`.
-- [ ] 2.2 auth, rate-limit, middleware. Verify: `pnpm test middleware`.
-- [ ] 2.3 Storage: db, redis.db, d1.db (SQLite), db.client. Verify: `pnpm test db`.
+- [x] 2.1 downstream, image-helper, config, utils, fetchVideoDetail. Verify: `pnpm test src/lib`.
+- [x] 2.2 auth, rate-limit, middleware. Verify: `pnpm test middleware`.
+- [x] 2.3 Storage: db, redis.db, d1.db (SQLite), db.client. Verify: `pnpm test db`.
 
 ## 3. API integration tests (branch `Bruno-Yu/test-3-api`)
 
