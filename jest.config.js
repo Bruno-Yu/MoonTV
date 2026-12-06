@@ -17,6 +17,14 @@ const customJestConfig = {
 
   testEnvironment: 'jest-environment-jsdom',
 
+  // `next build` output contains a copy of package.json (Haste name clash).
+  modulePathIgnorePatterns: ['<rootDir>/.next/'],
+
+  // Route tests load every API route in a fresh module registry. With a cold
+  // transform cache and coverage on (always the case in CI) the first load in
+  // a suite can take several seconds.
+  testTimeout: 30000,
+
   /**
    * Absolute imports and Module Path Aliases
    */

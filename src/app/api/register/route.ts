@@ -109,6 +109,8 @@ export async function POST(req: NextRequest) {
         path: '/',
         expires,
         sameSite: 'strict',
+        httpOnly: true, // 与 /api/login 一致：页面脚本读不到 auth cookie
+        secure: true,
       });
 
       return response;

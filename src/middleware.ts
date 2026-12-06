@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { getAuthInfoFromCookie, verifySignature } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export async function middleware(request: NextRequest) {
@@ -83,7 +83,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Admin 速率限制（10 req/60s/IP）
-  if (pathname.startsWith('/api/admin')) {
+  if (matchesPath(pathname, '/api/admin')) {
     const result = checkRateLimit(`${ip}:admin`, 10, 60_000);
     if (!result.ok) {
       return tooManyRequests(result.retryAfter);
@@ -119,35 +119,6 @@ function unauthorized(): NextResponse {
     status: 401,
     headers: { 'Content-Type': 'application/json' },
   });
-}
-
-async function verifySignature(
-  data: string,
-  signature: string,
-  secret: string
-): Promise<boolean> {
-  const encoder = new TextEncoder();
-  try {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(secret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['verify']
-    );
-    const signatureBuffer = new Uint8Array(
-      signature.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []
-    );
-    return await crypto.subtle.verify(
-      'HMAC',
-      key,
-      signatureBuffer,
-      encoder.encode(data)
-    );
-  } catch (error) {
-    console.error('签名验证失败:', error);
-    return false;
-  }
 }
 
 // 验证 API Token（HMAC-SHA256，±5 分钟窗口）
@@ -190,9 +161,18 @@ function redirectToLogin(request: NextRequest, pathname: string): NextResponse {
   return NextResponse.redirect(loginUrl);
 }
 
+/**
+ * 整段路徑比對：'/api/search' 只符合 '/api/search' 與 '/api/search/...'，
+ * 不會符合 '/api/searchhistory'。以 '/' 結尾的項目（如 '/icons/'）視為目錄前綴。
+ */
+function matchesPath(pathname: string, base: string): boolean {
+  if (base.endsWith('/')) return pathname.startsWith(base);
+  return pathname === base || pathname.startsWith(base + '/');
+}
+
 function isPublicApiPath(pathname: string): boolean {
   return ['/api/search', '/api/detail', '/api/douban', '/api/image-proxy'].some(
-    (p) => pathname.startsWith(p)
+    (p) => matchesPath(pathname, p)
   );
 }
 
@@ -217,7 +197,7 @@ function shouldSkipAuth(pathname: string): boolean {
     '/api/image-proxy',
     '/api/douban',
   ];
-  return skipPaths.some((path) => pathname.startsWith(path));
+  return skipPaths.some((path) => matchesPath(pathname, path));
 }
 
 export const config = {

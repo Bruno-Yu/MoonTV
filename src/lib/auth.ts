@@ -28,6 +28,40 @@ export async function generateApiToken(): Promise<string> {
   return hmacHex(minute, secret);
 }
 
+/**
+ * 验证 HMAC-SHA256 十六进制签名（Edge Runtime 兼容）。
+ * middleware 与 /api/auth/me 共用，确保两处接受同一种 cookie。
+ */
+export async function verifySignature(
+  data: string,
+  signature: string,
+  secret: string
+): Promise<boolean> {
+  const encoder = new TextEncoder();
+  try {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(secret),
+      { name: 'HMAC', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+    const signatureBuffer = new Uint8Array(
+      signature.match(/.{1,2}/g)?.map((byte) => parseInt(byte, 16)) || []
+    );
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      signatureBuffer,
+      encoder.encode(data)
+    );
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('签名验证失败:', error);
+    return false;
+  }
+}
+
 // 从cookie获取认证信息 (服务端使用)
 export function getAuthInfoFromCookie(request: NextRequest): {
   password?: string;

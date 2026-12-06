@@ -189,12 +189,10 @@ describe('searchFromApi paging', () => {
     expect(results).toHaveLength(5);
   });
 
-  // BUG (recorded, not fixed): page 1 keeps only the play source with the
-  // most episodes, but pages 2+ match m3u8 links across ALL play sources
-  // ($$$-separated). A title found on page 2 with two play sources of 12
-  // episodes shows 24 episodes, and "episode 13" plays episode 1 of the
-  // second source. Un-skip when downstream.ts shares the page-1 parser.
-  it.skip('parses episodes on extra pages the same way as page 1', async () => {
+  // Regression (F2, fixed 2026-12-06): pages 2+ used to match m3u8 links
+  // across ALL play sources ($$$-separated), so a title with two sources of
+  // 12 episodes showed 24 and "episode 13" played the second source.
+  it('parses episodes on extra pages the same way as page 1', async () => {
     const two = [
       '第1集$https://a.example.test/1.m3u8#第2集$https://a.example.test/2.m3u8',
       '第1集$https://b.example.test/1.m3u8#第2集$https://b.example.test/2.m3u8',

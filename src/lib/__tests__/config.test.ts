@@ -108,9 +108,41 @@ describe('localstorage mode', () => {
     expect(c.UserConfig.AllowRegister).toBe(true);
   });
 
+  // Docker images let users mount their own config.json; with DOCKER_ENV
+  // the file on disk must win over the config compiled into the build.
   it('reads config.json from disk at runtime when DOCKER_ENV=true', () => {
-    const { getAvailableApiSites } = load({ DOCKER_ENV: 'true' });
-    expect(getAvailableApiSites()).toEqual(fileSources);
+    const onDisk = {
+      cache_time: 60,
+      api_site: { mounted: { api: 'https://m.test/api', name: 'Mounted' } },
+    };
+    const realRead = fs.readFileSync;
+    const read = jest
+      .spyOn(fs, 'readFileSync')
+      .mockImplementation(((file: fs.PathOrFileDescriptor, ...rest: any[]) =>
+        String(file) === path.join(process.cwd(), 'config.json')
+          ? JSON.stringify(onDisk)
+          : (realRead as any)(file, ...rest)) as typeof fs.readFileSync);
+
+    const docker = load({ DOCKER_ENV: 'true' });
+    expect(docker.getAvailableApiSites()).toEqual([
+      {
+        key: 'mounted',
+        name: 'Mounted',
+        api: 'https://m.test/api',
+        detail: undefined,
+      },
+    ]);
+    expect(docker.getCacheTime()).toBe(60);
+
+    // without DOCKER_ENV the built-in runtime config is used, not the disk
+    read.mockClear();
+    expect(load({ DOCKER_ENV: undefined }).getAvailableApiSites()).toEqual(
+      fileSources
+    );
+    expect(read).not.toHaveBeenCalledWith(
+      path.join(process.cwd(), 'config.json'),
+      expect.anything()
+    );
   });
 });
 
