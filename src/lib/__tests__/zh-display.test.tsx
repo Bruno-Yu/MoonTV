@@ -35,7 +35,7 @@ describe('zh-display conversion', () => {
   });
 
   it('renders converted text once the dictionary is loaded', async () => {
-    render(<Zh>{'流浪地球2：发现'}</Zh>);
+    render(<Zh>流浪地球2：发现</Zh>);
     await act(async () => {
       await loadZhConverter();
     });

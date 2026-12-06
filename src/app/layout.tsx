@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Big_Shoulders_Display, Martian_Mono } from 'next/font/google';
+import localFont from 'next/font/local';
 import '../lib/cron';
 
 import './globals.css';
@@ -10,16 +10,22 @@ import { getConfig } from '@/lib/config';
 import { SiteProvider } from '../components/SiteProvider';
 import { ThemeProvider } from '../components/ThemeProvider';
 
-const display = Big_Shoulders_Display({
-  subsets: ['latin'],
-  weight: ['800', '900'],
+// Fonts are bundled (SIL OFL, see ./fonts) so builds never depend on
+// fetching Google Fonts, which intermittently failed Cloudflare builds.
+const display = localFont({
+  src: [
+    { path: './fonts/big-shoulders-display-latin-800-normal.woff2', weight: '800' },
+    { path: './fonts/big-shoulders-display-latin-900-normal.woff2', weight: '900' },
+  ],
   variable: '--font-display',
   display: 'swap',
 });
 
-const mono = Martian_Mono({
-  subsets: ['latin'],
-  weight: ['400', '600'],
+const mono = localFont({
+  src: [
+    { path: './fonts/martian-mono-latin-400-normal.woff2', weight: '400' },
+    { path: './fonts/martian-mono-latin-600-normal.woff2', weight: '600' },
+  ],
   variable: '--font-mono',
   display: 'swap',
 });
