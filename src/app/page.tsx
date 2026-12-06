@@ -21,6 +21,7 @@ import {
   toHomePlayItems,
 } from '@/lib/home-data';
 import { DoubanItem, DoubanResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import PageLayout from '@/components/PageLayout';
 import ScrollableRow from '@/components/ScrollableRow';
@@ -270,11 +271,11 @@ function HomeClient() {
                 Continue watching · 第 {hero.index} 集
               </p>
               <h1 className='font-display text-5xl font-black uppercase leading-[0.9] tracking-[-0.03em] text-white sm:text-8xl'>
-                {hero.title}
+                <Zh>{hero.title}</Zh>
               </h1>
               <div className='mt-5 flex flex-wrap gap-x-4 gap-y-2 font-mono text-xs uppercase tracking-wider text-cinema-muted'>
                 {hero.year && <span>{hero.year}</span>}
-                {hero.source_name && <span>{hero.source_name}</span>}
+                {hero.source_name && <span><Zh>{hero.source_name}</Zh></span>}
                 <span>{hero.total_episodes} 集</span>
                 <span>{formatTime(hero.play_time)}已觀看</span>
               </div>
@@ -340,7 +341,7 @@ function HomeClient() {
                   </div>
                   <div className='flex min-w-0 flex-col justify-center p-4'>
                     <h3 className='truncate font-bold text-cinema-text'>
-                      {item.title}
+                      <Zh>{item.title}</Zh>
                     </h3>
                     <p className='mt-1 font-mono text-[10px] uppercase tracking-wider text-cinema-muted'>
                       第 {item.index} 集 · {Math.round(item.progress)}%

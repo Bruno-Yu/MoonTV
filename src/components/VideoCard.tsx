@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { deletePlayRecord, isFavorited, toggleFavorite } from '@/lib/db.client';
 import { SearchResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
 import { PosterArtwork } from '@/components/TextCover';
@@ -370,13 +371,13 @@ export default function VideoCard({
 
       {/* 标题与来源信息 - 添加颜色过渡 */}
       <span className='mt-2 block text-center text-sm font-semibold truncate text-gray-900 dark:text-gray-100 transition-all duration-300 group-hover:text-cinema-accent'>
-        {actualTitle}
+        <Zh>{actualTitle}</Zh>
       </span>
 
       {config.showSourceName && source_name && (
         <span className='block text-center text-xs text-gray-500 dark:text-gray-400 mt-1 transform transition-all duration-300 group-hover:scale-105 group-hover:text-cinema-text'>
           <span className='inline-block border border-gray-500/60 dark:border-gray-400/60 px-2 py-0.5 rounded transition-all duration-300 group-hover:border-cinema-accent'>
-            {source_name}
+            <Zh>{source_name}</Zh>
           </span>
         </span>
       )}
