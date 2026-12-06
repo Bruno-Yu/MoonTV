@@ -90,7 +90,7 @@ describe('searchFromApi item mapping', () => {
       ],
     ]);
 
-    const [r] = await searchFromApi(site, 'x');
+    const [r] = await searchFromApi(site, '流浪地球');
 
     expect(r.episodes).toEqual([
       'https://l.example.test/1.m3u8',
@@ -112,7 +112,7 @@ describe('searchFromApi item mapping', () => {
       ],
     ]);
 
-    const [r] = await searchFromApi(site, 'x');
+    const [r] = await searchFromApi(site, '流浪地球');
 
     expect(r.episodes).toEqual([]);
   });
@@ -121,10 +121,10 @@ describe('searchFromApi item mapping', () => {
     stubFetch([
       [cms, () => jsonResponse({ list: [vod({ vod_year: '未知' })] })],
     ]);
-    expect((await searchFromApi(site, 'x'))[0].year).toBe('');
+    expect((await searchFromApi(site, '流浪地球'))[0].year).toBe('');
 
     stubFetch([[cms, () => jsonResponse({ list: [vod({ vod_year: '' })] })]]);
-    expect((await searchFromApi(site, 'x'))[0].year).toBe('');
+    expect((await searchFromApi(site, '流浪地球'))[0].year).toBe('');
   });
 
   it('URL-encodes the query into wd=', async () => {
@@ -180,7 +180,7 @@ describe('searchFromApi paging', () => {
       ],
     ]);
 
-    const results = await searchFromApi(site, 'x');
+    const results = await searchFromApi(site, '流浪地球');
 
     const pages = f.mock.calls.map(
       ([u]) => new URL(u as string).searchParams.get('pg') ?? '1'
@@ -205,7 +205,7 @@ describe('searchFromApi paging', () => {
       ],
     ]);
 
-    const results = await searchFromApi(site, 'x');
+    const results = await searchFromApi(site, '流浪地球');
 
     expect(results.map((r) => r.episodes.length)).toEqual([2, 2]);
   });
@@ -229,7 +229,7 @@ describe('searchFromApi poster fallback', () => {
                 vod_year: '2014',
                 vod_pic: 'https://img9.doubanio.com/view/p1.jpg',
               }),
-              vod({ vod_id: '2', vod_name: '别的片' }),
+              vod({ vod_id: '2', vod_name: '星际穿越番外' }),
             ],
           }),
       ],
@@ -265,7 +265,7 @@ describe('searchFromApi poster fallback', () => {
       tmdbMiss,
     ]);
 
-    const [r] = await searchFromApi(site, 'x');
+    const [r] = await searchFromApi(site, '没有这部片');
 
     expect(r.poster).toBe(douban);
   });

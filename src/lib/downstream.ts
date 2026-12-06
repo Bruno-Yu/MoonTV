@@ -73,6 +73,29 @@ interface ApiSearchItem {
 }
 
 /**
+ * Providers occasionally return a default catalogue when they have no match.
+ * Keep the predicate deliberately strict and explainable so an empty search is
+ * truthful without introducing fuzzy-match false positives.
+ */
+export function isSearchResultRelevant(title: string, rawQuery: string) {
+  const normalize = (value: string) =>
+    zhConverter
+      .t2s(value)
+      .toLocaleLowerCase()
+      .replace(/[\p{P}\p{S}\s]+/gu, '');
+
+  const normalizedTitle = normalize(title);
+  const normalizedQuery = normalize(rawQuery);
+
+  if (!normalizedTitle || !normalizedQuery) return false;
+
+  return (
+    normalizedTitle.includes(normalizedQuery) ||
+    (normalizedTitle.length >= 2 && normalizedQuery.includes(normalizedTitle))
+  );
+}
+
+/**
  * 把來源回傳的一筆 CMS 資料轉成 SearchResult。
  * 多個播放源以 $$$ 分隔時，只取 m3u8 集數最多的那一個。
  */
@@ -205,8 +228,12 @@ export async function searchFromApi(
       });
     }
 
+    const relevantResults = results.filter((result) =>
+      isSearchResultRelevant(result.title, rawQuery)
+    );
+
     const posterReplacements = await processPostersInBatch(
-      results.map((r) => ({
+      relevantResults.map((r) => ({
         title: r.title,
         poster: r.poster,
         year: r.year,
@@ -219,7 +246,7 @@ export async function searchFromApi(
       samples: Array.from(posterReplacements.entries()).slice(0, 3),
     });
 
-    return results.map((result) => ({
+    return relevantResults.map((result) => ({
       ...result,
       poster: posterReplacements.get(result.poster) || result.poster,
     }));

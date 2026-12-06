@@ -21,6 +21,50 @@ interface FetchVideoDetailOptions {
   fallbackYear?: string;
 }
 
+interface DetailApiResponse {
+  episodes?: unknown;
+  videoInfo?: {
+    id?: unknown;
+    title?: unknown;
+    cover?: unknown;
+    source?: unknown;
+    source_name?: unknown;
+    remarks?: unknown;
+    year?: unknown;
+    desc?: unknown;
+    type?: unknown;
+  };
+}
+
+const stringValue = (value: unknown) =>
+  typeof value === 'string' ? value : '';
+
+/** Convert incomplete upstream detail payloads into a stable player shape. */
+export function normalizeVideoDetail(
+  data: DetailApiResponse | null | undefined,
+  { source, id, fallbackTitle = '', fallbackYear = '' }: FetchVideoDetailOptions
+): VideoDetail {
+  const videoInfo = data?.videoInfo;
+  const episodes = Array.isArray(data?.episodes)
+    ? data.episodes.filter(
+        (episode): episode is string => typeof episode === 'string'
+      )
+    : [];
+
+  return {
+    id: stringValue(videoInfo?.id) || id,
+    title: stringValue(videoInfo?.title).trim() || fallbackTitle.trim(),
+    poster: stringValue(videoInfo?.cover),
+    episodes,
+    source: stringValue(videoInfo?.source) || source,
+    source_name: stringValue(videoInfo?.source_name),
+    class: stringValue(videoInfo?.remarks),
+    year: stringValue(videoInfo?.year) || fallbackYear,
+    desc: stringValue(videoInfo?.desc),
+    type_name: stringValue(videoInfo?.type),
+  };
+}
+
 /**
  * 根据 source 与 id 获取视频详情。
  * 1. 若传入 fallbackTitle，则先调用 /api/search 搜索精确匹配。
@@ -40,7 +84,10 @@ export async function fetchVideoDetail({
       );
       if (searchResp.ok) {
         const searchData = await searchResp.json();
-        const exactMatch = searchData.results.find(
+        const results = Array.isArray(searchData?.results)
+          ? searchData.results
+          : [];
+        const exactMatch = results.find(
           (item: VideoDetail) =>
             item.source.toString() === source.toString() &&
             item.id.toString() === id.toString()
@@ -61,16 +108,10 @@ export async function fetchVideoDetail({
   }
   const data = await response.json();
 
-  return {
-    id: data?.videoInfo?.id || id,
-    title: data?.videoInfo?.title.trim() || fallbackTitle.trim(),
-    poster: data?.videoInfo?.cover || '',
-    episodes: data?.episodes || [],
-    source: data?.videoInfo?.source || source,
-    source_name: data?.videoInfo?.source_name || '',
-    class: data?.videoInfo?.remarks || '',
-    year: data?.videoInfo?.year || fallbackYear || '',
-    desc: data?.videoInfo?.desc || '',
-    type_name: data?.videoInfo?.type || '',
-  } as VideoDetail;
+  return normalizeVideoDetail(data, {
+    source,
+    id,
+    fallbackTitle,
+    fallbackYear,
+  });
 }

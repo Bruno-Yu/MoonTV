@@ -7,7 +7,10 @@
 // as a whole array, the API returned objects like {"0": {...}} without a
 // title, and the search page crashed on `a.title.includes(...)` and showed
 // nothing.
-import { searchFromApi } from '@/lib/downstream';
+import {
+  isSearchResultRelevant,
+  searchFromApi,
+} from '@/lib/downstream';
 
 // Only available on Cloudflare (next.config.js stubs it for non-Edge builds).
 jest.mock(
@@ -84,12 +87,15 @@ describe('searchFromApi multi-page merge', () => {
 
   it('skips a failed extra page but keeps the others well-formed', async () => {
     mockPages({
-      1: jsonResponse({ pagecount: 3, list: [item(1, 'A'), item(2, 'B')] }),
+      1: jsonResponse({
+        pagecount: 3,
+        list: [item(1, '海贼王 A'), item(2, '海贼王 B')],
+      }),
       2: jsonResponse({}, false),
-      3: jsonResponse({ pagecount: 3, list: [item(5, 'E')] }),
+      3: jsonResponse({ pagecount: 3, list: [item(5, '海贼王 E')] }),
     });
 
-    const results = await searchFromApi(site, 'x');
+    const results = await searchFromApi(site, '海贼王');
 
     expect(results.map((r) => r.id).sort()).toEqual(['1', '2', '5']);
     expect(results.every((r) => typeof r.title === 'string')).toBe(true);
@@ -111,8 +117,8 @@ describe('searchFromApi query conversion', () => {
     ['Breaking Bad', 'Breaking Bad'],
   ])('sends %p to every source page as wd=%p', async (query, expected) => {
     const fetchMock = mockPages({
-      1: jsonResponse({ pagecount: 2, list: [item(1, 'A')] }),
-      2: jsonResponse({ pagecount: 2, list: [item(2, 'B')] }),
+      1: jsonResponse({ pagecount: 2, list: [item(1, expected)] }),
+      2: jsonResponse({ pagecount: 2, list: [item(2, expected)] }),
     });
 
     await searchFromApi(site, query);
@@ -122,5 +128,30 @@ describe('searchFromApi query conversion', () => {
     );
     expect(sent).toHaveLength(2);
     expect(sent.every((wd) => wd === expected)).toBe(true);
+  });
+});
+
+describe('search result relevance', () => {
+  it.each([
+    ['斗破苍穹', 'zzqqxxnotfound', false],
+    ['庆余年', 'zzqqxxnotfound', false],
+    ['进击的巨人 第四季', '進擊的巨人', true],
+    ['SPIDER-MAN：英雄归来', 'Spider Man', true],
+    ['复仇者联盟', '复仇者联盟4', true],
+  ])('matches title %p against query %p as %p', (title, query, expected) => {
+    expect(isSearchResultRelevant(title, query)).toBe(expected);
+  });
+
+  it('removes a provider fallback catalogue for a nonsense query', async () => {
+    const originalFetch = global.fetch;
+    mockPages({
+      1: jsonResponse({
+        pagecount: 1,
+        list: [item(1, '斗破苍穹'), item(2, '庆余年')],
+      }),
+    });
+
+    await expect(searchFromApi(site, 'zzqqxxnotfound')).resolves.toEqual([]);
+    global.fetch = originalFetch;
   });
 });
