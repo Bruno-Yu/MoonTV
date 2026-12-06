@@ -14,8 +14,8 @@ const navItems = [
   { label: '首頁', href: '/', match: '/' },
   {
     label: '片庫',
-    href: '/douban?type=movie&tag=热门&title=熱門電影',
-    match: '/douban',
+    href: '/library',
+    match: '/library',
   },
   { label: '收藏', href: '/?tab=favorites', match: 'favorites' },
   { label: '觀看紀錄', href: '/?tab=history', match: 'history' },
