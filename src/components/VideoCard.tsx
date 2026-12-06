@@ -8,6 +8,11 @@ import { SearchResult } from '@/lib/types';
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
 import { PosterArtwork } from '@/components/TextCover';
 
+// Direction A poster badges: one amber accent for the score, a quiet dark
+// chip for episode counts so neither competes with the poster.
+const episodeBadgeClass =
+  'absolute bottom-2 right-2 z-10 rounded bg-[rgba(10,10,12,0.75)] px-1.5 py-1 font-mono text-[10px] font-semibold leading-none text-cinema-text backdrop-blur-md';
+
 interface VideoCardProps {
   id?: string;
   source?: string;
@@ -258,7 +263,7 @@ export default function VideoCard({
             <PlayCircleIcon
               size={52}
               strokeWidth={1}
-              className='text-white transition-all duration-300 transform hover:scale-110 hover:fill-green-500 rounded-full cursor-pointer opacity-80 hover:opacity-100'
+              className='text-white transition-all duration-300 transform hover:scale-110 hover:fill-cinema-accent rounded-full cursor-pointer opacity-80 hover:opacity-100'
             />
           )}
 
@@ -305,7 +310,10 @@ export default function VideoCard({
 
         {/* 集数徽章 / 标签元素 - 添加微动画 */}
         {config.showRating && rate && (
-          <div className='absolute top-2 right-2 bg-pink-500 text-white text-xs font-bold w-8 h-8 rounded-full flex items-center justify-center shadow-md transform transition-transform duration-300 group-hover:scale-110'>
+          <div
+            data-testid='video-card-rating'
+            className='absolute top-2 right-2 z-10 rounded bg-[rgba(10,10,12,0.75)] px-1.5 pb-[3px] pt-1 font-display text-[13px] font-extrabold leading-none tracking-[0.04em] text-cinema-accent backdrop-blur-md'
+          >
             {rate}
           </div>
         )}
@@ -314,7 +322,10 @@ export default function VideoCard({
           actualEpisodes &&
           actualEpisodes > 1 &&
           currentEpisode && (
-            <div className='absolute top-2 right-2 bg-green-500 text-white text-xs font-semibold rounded-md px-2 py-1 shadow-md transform transition-transform duration-300 group-hover:scale-105'>
+            <div
+              data-testid='video-card-episodes'
+              className={episodeBadgeClass}
+            >
               {currentEpisode}/{actualEpisodes}
             </div>
           )}
@@ -323,8 +334,11 @@ export default function VideoCard({
           actualEpisodes &&
           actualEpisodes > 1 &&
           !currentEpisode && (
-            <div className='absolute top-2 right-2 bg-green-500 text-white text-xs font-semibold rounded-full w-8 h-8 flex items-center justify-center shadow-md transform transition-transform duration-300 group-hover:scale-105'>
-              {actualEpisodes}
+            <div
+              data-testid='video-card-episodes'
+              className={episodeBadgeClass}
+            >
+              {actualEpisodes} 集
             </div>
           )}
 
@@ -337,8 +351,8 @@ export default function VideoCard({
             onClick={(e) => e.stopPropagation()}
             className='absolute top-2 left-2 opacity-0 translate-x-[-10px] group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300'
           >
-            <div className='w-8 h-8 rounded-full bg-green-500 flex items-center justify-center shadow-md hover:bg-green-600 transition-colors duration-200 transform hover:scale-105'>
-              <Link size={16} className='text-white' />
+            <div className='w-8 h-8 rounded-full bg-[rgba(10,10,12,0.75)] flex items-center justify-center backdrop-blur-md hover:bg-cinema-soft transition-colors duration-200 transform hover:scale-105'>
+              <Link size={16} className='text-cinema-accent' />
             </div>
           </a>
         )}
@@ -346,22 +360,22 @@ export default function VideoCard({
 
       {/* 进度条 - 移除进度变化动画 */}
       {config.showProgress && progress !== undefined && (
-        <div className='mt-1 h-1 w-full bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden'>
+        <div className='mt-1 h-1 w-full bg-cinema-soft rounded-full overflow-hidden'>
           <div
-            className='h-full bg-green-500 rounded-full'
+            className='h-full bg-cinema-accent rounded-full'
             style={{ width: `${progress}%` }}
           />
         </div>
       )}
 
       {/* 标题与来源信息 - 添加颜色过渡 */}
-      <span className='mt-2 block text-center text-sm font-semibold truncate text-gray-900 dark:text-gray-100 transition-all duration-300 group-hover:text-green-600 dark:group-hover:text-green-400'>
+      <span className='mt-2 block text-center text-sm font-semibold truncate text-gray-900 dark:text-gray-100 transition-all duration-300 group-hover:text-cinema-accent'>
         {actualTitle}
       </span>
 
       {config.showSourceName && source_name && (
-        <span className='block text-center text-xs text-gray-500 dark:text-gray-400 mt-1 transform transition-all duration-300 group-hover:scale-105 group-hover:text-green-500 dark:group-hover:text-green-500'>
-          <span className='inline-block border border-gray-500/60 dark:border-gray-400/60 px-2 py-0.5 rounded transition-all duration-300 group-hover:border-green-500/60'>
+        <span className='block text-center text-xs text-gray-500 dark:text-gray-400 mt-1 transform transition-all duration-300 group-hover:scale-105 group-hover:text-cinema-text'>
+          <span className='inline-block border border-gray-500/60 dark:border-gray-400/60 px-2 py-0.5 rounded transition-all duration-300 group-hover:border-cinema-accent'>
             {source_name}
           </span>
         </span>

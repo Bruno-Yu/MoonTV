@@ -111,10 +111,10 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
           <button
             onClick={() => setActiveTab('episodes')}
             aria-pressed={activeTab === 'episodes'}
-            className={`border-r border-cinema-line px-4 py-4 font-mono text-[10px] uppercase tracking-[0.18em] ${focusClasses} ${
+            className={`-mb-px border-b-2 border-r border-r-cinema-line px-4 py-4 font-mono text-[10px] uppercase tracking-[0.18em] ${focusClasses} ${
               activeTab === 'episodes'
-                ? 'bg-cinema-accent text-black'
-                : 'text-cinema-muted hover:text-cinema-text'
+                ? 'border-b-cinema-accent text-cinema-text'
+                : 'border-b-transparent text-cinema-muted hover:text-cinema-text'
             }`}
           >
             選集
@@ -123,12 +123,12 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
         <button
           onClick={searchSources}
           aria-pressed={activeTab === 'sources'}
-          className={`px-4 py-4 font-mono text-[10px] uppercase tracking-[0.18em] ${focusClasses} ${
+          className={`-mb-px border-b-2 px-4 py-4 font-mono text-[10px] uppercase tracking-[0.18em] ${focusClasses} ${
             totalEpisodes === 1 ? 'col-span-2' : ''
           } ${
             activeTab === 'sources'
-              ? 'bg-cinema-accent text-black'
-              : 'text-cinema-muted hover:text-cinema-text'
+              ? 'border-b-cinema-accent text-cinema-text'
+              : 'border-b-transparent text-cinema-muted hover:text-cinema-text'
           }`}
         >
           播放來源
