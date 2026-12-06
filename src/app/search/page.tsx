@@ -228,7 +228,7 @@ function SearchPageClient() {
                         : 'border-cinema-line text-cinema-muted'
                     }`}
                   >
-                    {item} {item === '全部' ? groups.length : counts[item]}
+                    <Zh>{item}</Zh> {item === '全部' ? groups.length : counts[item]}
                   </button>
                 ))}
               </div>
@@ -257,7 +257,7 @@ function SearchPageClient() {
                                     key={name}
                                     className='border border-cinema-line px-1.5 py-0.5 font-mono text-[8px] uppercase text-cinema-muted'
                                   >
-                                    {name}
+                                    <Zh>{name}</Zh>
                                   </span>
                                 ))}
                               {typedGroup.sourceNames.length > 2 && (
