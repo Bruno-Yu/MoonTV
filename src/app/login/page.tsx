@@ -4,6 +4,8 @@ import { LoaderCircle, LockKeyhole } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
+import { Zh } from '@/lib/zh-display';
+
 import { useSite } from '@/components/SiteProvider';
 
 function LoginPageClient() {
@@ -157,7 +159,7 @@ function LoginPageClient() {
                 role='alert'
                 className='border border-cinema-accent/50 bg-cinema-accent/10 px-4 py-3 text-sm text-cinema-text'
               >
-                {error}
+                <Zh>{error}</Zh>
               </p>
             )}
 

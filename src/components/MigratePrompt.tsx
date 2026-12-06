@@ -50,7 +50,7 @@ export default function MigratePrompt() {
         const health = await healthRes.json() as { connected: boolean; help?: string };
         if (!health.connected) {
           setResult(
-            'D1 資料庫未連接！請至 Cloudflare Pages 後台 → Settings → ' +
+            'D1 資料庫未連線！請至 Cloudflare Pages 後台 → Settings → ' +
             'Functions → D1 database bindings → 新增 moontv_db 後重新部署，再試遷移。'
           );
           return;

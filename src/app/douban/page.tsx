@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { apiFetch } from '@/lib/api-token';
 import { DoubanItem, DoubanResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import DoubanCardSkeleton from '@/components/DoubanCardSkeleton';
 import PageLayout from '@/components/PageLayout';
@@ -30,7 +31,7 @@ function DoubanPageClient() {
 
   useEffect(() => {
     if (!type || !tag) {
-      setError('缺少必要参数: type 或 tag');
+      setError('缺少必要參數: type 或 tag');
       setLoading(false);
       return;
     }
@@ -51,7 +52,7 @@ function DoubanPageClient() {
         );
 
         if (!response.ok) {
-          throw new Error('获取豆瓣数据失败');
+          throw new Error('取得豆瓣資料失敗');
         }
 
         const data: DoubanResult = await response.json();
@@ -60,10 +61,10 @@ function DoubanPageClient() {
           setDoubanData(data.list);
           setHasMore(data.list.length === 25);
         } else {
-          throw new Error(data.message || '获取数据失败');
+          throw new Error(data.message || '取得資料失敗');
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : '获取豆瓣数据失败');
+        setError(err instanceof Error ? err.message : '取得豆瓣資料失敗');
       } finally {
         setLoading(false);
       }
@@ -86,7 +87,7 @@ function DoubanPageClient() {
           );
 
           if (!response.ok) {
-            throw new Error('获取豆瓣数据失败');
+            throw new Error('取得豆瓣資料失敗');
           }
 
           const data: DoubanResult = await response.json();
@@ -95,10 +96,10 @@ function DoubanPageClient() {
             setDoubanData((prev) => [...prev, ...data.list]);
             setHasMore(data.list.length === 25);
           } else {
-            throw new Error(data.message || '获取数据失败');
+            throw new Error(data.message || '取得資料失敗');
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message : '获取豆瓣数据失败');
+          setError(err instanceof Error ? err.message : '取得豆瓣資料失敗');
         } finally {
           setIsLoadingMore(false);
         }
@@ -147,9 +148,9 @@ function DoubanPageClient() {
     }
 
     // 如果 title 参数不存在，根据 type 和 tag 拼接
-    if (!type || !tag) return '豆瓣内容';
+    if (!type || !tag) return '豆瓣內容';
 
-    const typeText = type === 'movie' ? '电影' : '电视剧';
+    const typeText = type === 'movie' ? '電影' : '電視劇';
     const tagText = tag === 'top250' ? 'Top250' : tag;
 
     return `${typeText} - ${tagText}`;
@@ -175,7 +176,7 @@ function DoubanPageClient() {
           <h1 className='text-3xl font-bold text-gray-800 mb-2 dark:text-gray-200'>
             {getPageTitle()}
           </h1>
-          <p className='text-gray-600 dark:text-gray-400'>来自豆瓣的精选内容</p>
+          <p className='text-gray-600 dark:text-gray-400'>來自豆瓣的精選內容</p>
         </div>
 
         {/* 内容展示区域 */}
@@ -183,8 +184,8 @@ function DoubanPageClient() {
           {error ? (
             <div className='flex justify-center items-center h-40'>
               <div className='text-red-500 text-center'>
-                <div className='text-lg font-semibold mb-2'>加载失败</div>
-                <div className='text-sm'>{error}</div>
+                <div className='text-lg font-semibold mb-2'>載入失敗</div>
+                <div className='text-sm'><Zh>{error}</Zh></div>
               </div>
             </div>
           ) : (
@@ -225,7 +226,7 @@ function DoubanPageClient() {
                   {isLoadingMore && (
                     <div className='flex items-center gap-2'>
                       <div className='animate-spin rounded-full h-6 w-6 border-b-2 border-green-500'></div>
-                      <span className='text-gray-600'>加载中...</span>
+                      <span className='text-gray-600'>載入中...</span>
                     </div>
                   )}
                 </div>
