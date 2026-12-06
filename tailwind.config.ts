@@ -16,9 +16,31 @@ const config: Config = {
         },
       },
       fontFamily: {
-        primary: ['Inter', ...defaultTheme.fontFamily.sans],
+        primary: [
+          'Noto Sans TC',
+          'PingFang TC',
+          'Microsoft JhengHei',
+          ...defaultTheme.fontFamily.sans,
+        ],
+        display: ['var(--font-display)', ...defaultTheme.fontFamily.sans],
+        mono: ['var(--font-mono)', ...defaultTheme.fontFamily.mono],
       },
       colors: {
+        cinema: {
+          bg: 'var(--cinema-bg)',
+          surface: 'var(--cinema-surface-1)',
+          raised: 'var(--cinema-surface-2)',
+          soft: 'var(--cinema-surface-3)',
+          line: 'var(--cinema-line)',
+          'line-strong': 'var(--cinema-line-strong)',
+          text: 'var(--cinema-text)',
+          muted: 'var(--cinema-muted)',
+          faint: 'var(--cinema-faint)',
+          accent: 'var(--cinema-accent)',
+          'accent-ink': 'var(--cinema-accent-ink)',
+          ok: 'var(--cinema-ok)',
+          bad: 'var(--cinema-bad)',
+        },
         primary: {
           50: '#f0f9ff',
           100: '#e0f2fe',

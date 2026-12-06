@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Big_Shoulders_Display, Martian_Mono } from 'next/font/google';
 import '../lib/cron';
 
 import './globals.css';
@@ -10,7 +10,19 @@ import { getConfig } from '@/lib/config';
 import { SiteProvider } from '../components/SiteProvider';
 import { ThemeProvider } from '../components/ThemeProvider';
 
-const inter = Inter({ subsets: ['latin'] });
+const display = Big_Shoulders_Display({
+  subsets: ['latin'],
+  weight: ['800', '900'],
+  variable: '--font-display',
+  display: 'swap',
+});
+
+const mono = Martian_Mono({
+  subsets: ['latin'],
+  weight: ['400', '600'],
+  variable: '--font-mono',
+  display: 'swap',
+});
 
 export async function generateMetadata(): Promise<Metadata> {
   const config = getConfig();
@@ -34,13 +46,15 @@ export default function RootLayout({
   const config = getConfig();
 
   return (
-    <html lang='zh-CN'>
-      <body>
+    <html lang='zh-TW' className='dark' suppressHydrationWarning>
+      <body className={`${display.variable} ${mono.variable}`}>
         <SiteProvider
           siteName={config.SiteConfig.SiteName}
           announcement={config.SiteConfig.Announcement}
         >
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider forcedTheme='dark' enableSystem={false}>
+            {children}
+          </ThemeProvider>
         </SiteProvider>
       </body>
     </html>

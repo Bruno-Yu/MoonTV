@@ -127,7 +127,7 @@ describe('POST /api/admin/site', () => {
     ).toBe(400);
     expect((await post('admin/site', 'uma', site)).status).toBe(401);
     expect((await post('admin/site', undefined, site)).status).toBe(401);
-    expect(cfg().SiteConfig.SiteName).toBe('LunaTV');
+    expect(cfg().SiteConfig.SiteName).toBe('MoonTV');
   });
 });
 
