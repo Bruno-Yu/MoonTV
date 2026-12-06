@@ -348,7 +348,7 @@ export class D1Storage implements IStorage {
       if (!db) return [];
       const { results } = await db
         .prepare(
-          'SELECT keyword FROM search_history WHERE username = ? ORDER BY created_at DESC LIMIT ?'
+          'SELECT keyword FROM search_history WHERE username = ? ORDER BY created_at DESC, id DESC LIMIT ?'
         )
         .bind(userName, SEARCH_HISTORY_LIMIT)
         .all();
@@ -382,7 +382,7 @@ export class D1Storage implements IStorage {
       await db
         .prepare(
           `DELETE FROM search_history WHERE username = ? AND id NOT IN (
-            SELECT id FROM search_history WHERE username = ? ORDER BY created_at DESC LIMIT ?
+            SELECT id FROM search_history WHERE username = ? ORDER BY created_at DESC, id DESC LIMIT ?
           )`
         )
         .bind(userName, userName, SEARCH_HISTORY_LIMIT)

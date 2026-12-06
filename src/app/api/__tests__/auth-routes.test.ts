@@ -6,7 +6,12 @@
 import { NextRequest } from 'next/server';
 
 import { App, cleanupApp, loadApp } from '@/test-utils/app';
-import { encodeAuthCookie, hmacHex, request } from '@/test-utils/auth-cookie';
+import {
+  encodeAuthCookie,
+  hmacHex,
+  request,
+  userCookie,
+} from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
 
 jest.mock(
@@ -97,16 +102,27 @@ describe('localstorage mode', () => {
       expect((await res.json()).error).toBe('当前模式不支持注册');
     });
 
-    it('/api/auth/me reports a signed-in user only with a signature', async () => {
+    it('/api/auth/me reports a signed-in user only with a valid signature', async () => {
       const me = async (cookie?: string) =>
         (
           await app.route('auth/me').GET(request('/api/auth/me', { cookie }))
         ).json();
       expect(await me()).toEqual({ authenticated: false });
       expect(await me(encodeAuthCookie({}))).toEqual({ authenticated: false });
+      // forged or stale signatures are not "signed in"
+      expect(await me(encodeAuthCookie({ signature: 'x' }))).toEqual({
+        authenticated: false,
+      });
       expect(
-        await me(encodeAuthCookie({ signature: await hmacHex('pw1', 'pw1') }))
-      ).toEqual({ authenticated: true, username: 'user', role: 'user' });
+        await me(encodeAuthCookie({ signature: await hmacHex('old', 'old') }))
+      ).toEqual({ authenticated: false });
+      // the cookie /api/login issues
+      const login = await post(app, 'login', { password: 'pw1' });
+      expect(await me(authCookie(login)!.value)).toEqual({
+        authenticated: true,
+        username: 'user',
+        role: 'user',
+      });
     });
   });
 });
@@ -173,11 +189,9 @@ describe('database mode', () => {
     ).toBe(401);
   });
 
-  // BUG (security, minor, recorded): /api/register sets the auth cookie
-  // without HttpOnly/Secure while /api/login sets both, so a fresh account's
-  // cookie is readable by page scripts until the next login. Un-skip when
-  // register uses the same cookie options as login.
-  it.skip('register sets the same HttpOnly/Secure cookie as login', async () => {
+  // Regression (F3, fixed 2026-12-06): /api/register set the auth cookie
+  // without HttpOnly/Secure while /api/login set both.
+  it('register sets the same HttpOnly/Secure cookie as login', async () => {
     const reg = await post(app, 'register', { username: 'al', password: 'p' });
     expect(authCookie(reg)!.attrs).toContain('httponly');
     expect(authCookie(reg)!.attrs).toContain('secure');
@@ -226,35 +240,74 @@ describe('database mode', () => {
     ).toBe(500);
   });
 
-  it('/api/auth/me reports owner, admin and user roles', async () => {
+  it('/api/auth/me reports owner, admin and user roles for signed cookies', async () => {
     app.config.getConfig().UserConfig.Users.push({
       username: 'ann',
       role: 'admin',
     });
-    const me = async (username: string) =>
+    const me = async (cookie: string) =>
       (
-        await app.route('auth/me').GET(
-          request('/api/auth/me', {
-            cookie: encodeAuthCookie({ username, signature: 'x' }),
-          })
-        )
+        await app.route('auth/me').GET(request('/api/auth/me', { cookie }))
       ).json();
-    expect(await me('boss')).toEqual({
+    expect(await me(await userCookie('boss', 'site-secret'))).toEqual({
       authenticated: true,
       username: 'boss',
       role: 'owner',
     });
-    expect((await me('ann')).role).toBe('admin');
-    expect((await me('someone')).role).toBe('user');
-    expect(
-      await (
-        await app.route('auth/me').GET(
-          request('/api/auth/me', {
-            cookie: encodeAuthCookie({ signature: 'x' }),
-          })
-        )
-      ).json()
-    ).toEqual({ authenticated: false });
+    expect((await me(await userCookie('ann', 'site-secret'))).role).toBe(
+      'admin'
+    );
+    expect((await me(await userCookie('someone', 'site-secret'))).role).toBe(
+      'user'
+    );
+  });
+
+  // Regression (R4, fixed 2026-12-06): /api/auth/me skips the middleware
+  // login check and used to trust any cookie, so auth={"username":"boss",
+  // "signature":"x"} revealed that "boss" is the owner and which users are
+  // admins. Forged, wrongly-signed and unsigned cookies must all be refused.
+  it('/api/auth/me refuses forged cookies, so roles cannot be enumerated', async () => {
+    app.config.getConfig().UserConfig.Users.push({
+      username: 'ann',
+      role: 'admin',
+    });
+    const me = async (cookie: string) =>
+      (
+        await app.route('auth/me').GET(request('/api/auth/me', { cookie }))
+      ).json();
+    for (const cookie of [
+      encodeAuthCookie({ username: 'boss', signature: 'x' }),
+      encodeAuthCookie({ username: 'ann', signature: 'ab'.repeat(32) }),
+      encodeAuthCookie({ username: 'boss' }),
+      encodeAuthCookie({ signature: await hmacHex('boss', 'site-secret') }),
+      await userCookie('boss', 'another-secret'),
+    ]) {
+      expect(await me(cookie)).toEqual({ authenticated: false });
+    }
+    // a valid signature for one user cannot be reused for another
+    const real = JSON.parse(
+      decodeURIComponent(await userCookie('uma', 'site-secret'))
+    );
+    expect(await me(encodeAuthCookie({ ...real, username: 'boss' }))).toEqual({
+      authenticated: false,
+    });
+  });
+
+  it('/api/auth/me accepts the cookie /api/login issues', async () => {
+    const res = await post(app, 'login', {
+      username: 'boss',
+      password: 'site-secret',
+    });
+    const body = await (
+      await app
+        .route('auth/me')
+        .GET(request('/api/auth/me', { cookie: authCookie(res)!.value }))
+    ).json();
+    expect(body).toEqual({
+      authenticated: true,
+      username: 'boss',
+      role: 'owner',
+    });
   });
 });
 

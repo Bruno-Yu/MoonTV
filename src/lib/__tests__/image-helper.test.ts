@@ -220,6 +220,30 @@ describe('fetchAlternativePosterUrl', () => {
     await expect(fetchAlternativePosterUrl(title)).resolves.toBe('');
   });
 
+  // The cut-off is 0.4: weak matches return no poster (the original Douban
+  // poster is kept), matches at 0.4 or above are used.
+  it('rejects a partial match below 0.4 similarity (0.3)', async () => {
+    const title = '甲乙丙丁戊己庚辛壬癸';
+    stubFetch([
+      tmdb('search/movie', [{ title: '甲乙丙', poster_path: '/weak.jpg' }]),
+      tmdb('search/tv', [{ name: '甲乙丙', poster_path: '/weak.jpg' }]),
+      tmdb('search/multi', [{ name: '甲乙丙', poster_path: '/weak.jpg' }]),
+    ]);
+
+    await expect(fetchAlternativePosterUrl(title)).resolves.toBe('');
+  });
+
+  it('accepts a match at exactly 0.4 similarity', async () => {
+    const title = '子丑寅卯辰巳午未申酉';
+    stubFetch([
+      tmdb('search/movie', [{ title: '子丑寅卯', poster_path: '/ok.jpg' }]),
+    ]);
+
+    await expect(fetchAlternativePosterUrl(title)).resolves.toBe(
+      'https://image.tmdb.org/t/p/w500/ok.jpg'
+    );
+  });
+
   it('picks the most similar candidate', async () => {
     const title = uniq('让子弹飞');
     stubFetch([

@@ -4,7 +4,9 @@
 // The middleware is the only gate in front of pages and user-data APIs. It
 // must accept exactly the cookies /api/login signs, keep public APIs public,
 // and rate-limit login, public APIs and admin APIs per client IP.
+import fs from 'fs';
 import type { NextRequest } from 'next/server';
+import path from 'path';
 
 import { generateApiToken } from '@/lib/auth';
 
@@ -169,15 +171,93 @@ describe('public paths', () => {
     expect((await mw(request('/api/admin/config'))).status).toBe(401);
   });
 
-  // BUG (security, recorded): shouldSkipAuth()/isPublicApiPath() use
-  // startsWith('/api/search'), which also matches '/api/searchhistory'. That
-  // route then trusts the unsigned username in the cookie, so anyone can read,
-  // add or clear any user's search history by sending
-  // auth={"username":"<victim>"}. Un-skip after matching whole path segments.
-  it.skip('/api/searchhistory requires login', async () => {
-    const res = await load(env)(request('/api/searchhistory'));
-    expect(res.status).toBe(401);
+  // Regression (F1, fixed 2026-12-06): public paths were matched with
+  // startsWith('/api/search'), which also matched '/api/searchhistory'. That
+  // route trusts the username in the cookie, so anyone could read, add or
+  // clear any user's search history with auth={"username":"<victim>"}.
+  it.each(['/api/searchhistory', '/api/searchhistory?keyword=x'])(
+    '%s requires login',
+    async (path) => {
+      const res = await load(env)(request(path));
+      expect(res.status).toBe(401);
+    }
+  );
+
+  it.each([
+    ['/api/searchX', 401],
+    ['/api/detailed', 401],
+    ['/api/doubanX', 401],
+    ['/api/image-proxyX', 401],
+    ['/api/registerX', 401],
+    ['/api/auth/meX', 401],
+    ['/loginX', 307],
+  ])('%s is not public just because it shares a prefix', async (path, code) => {
+    expect((await load(env)(request(path))).status).toBe(code);
   });
+
+  // Every API route that is not deliberately public must refuse both no
+  // cookie and a forged (unsigned) cookie. The route list comes from the
+  // filesystem, so a new route is protected by default or fails here.
+  const PUBLIC_API = new Set([
+    'search',
+    'search/one',
+    'search/resources',
+    'detail',
+    'douban',
+    'image-proxy',
+    'server-config',
+    'auth/me',
+    'register',
+    'logout',
+    'login',
+  ]);
+  function apiRoutes(dir = path.join(process.cwd(), 'src/app/api'), base = '') {
+    const out: string[] = [];
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name === '__tests__') continue;
+      const rel = base ? `${base}/${e.name}` : e.name;
+      if (fs.existsSync(path.join(dir, e.name, 'route.ts'))) out.push(rel);
+      out.push(...apiRoutes(path.join(dir, e.name), rel));
+    }
+    return out;
+  }
+  const protectedRoutes = apiRoutes().filter((r) => !PUBLIC_API.has(r));
+
+  it('finds the protected API routes', () => {
+    expect(protectedRoutes).toEqual(
+      expect.arrayContaining([
+        'favorites',
+        'playrecords',
+        'searchhistory',
+        'migrate',
+        'admin/user',
+      ])
+    );
+  });
+
+  it.each(protectedRoutes)(
+    '/api/%s rejects missing and forged cookies',
+    async (route) => {
+      const mw = load(env);
+      const forged = encodeAuthCookie({
+        username: 'boss',
+        signature: 'ab'.repeat(32),
+      });
+      expect((await mw(request(`/api/${route}`))).status).toBe(401);
+      expect(
+        (await mw(request(`/api/${route}`, { cookie: forged }))).status
+      ).toBe(401);
+      expect(
+        (
+          await mw(
+            request(`/api/${route}`, {
+              cookie: encodeAuthCookie({ username: 'boss' }),
+            })
+          )
+        ).status
+      ).toBe(401);
+    }
+  );
 
   it('limits login attempts to 5 per minute per client IP', async () => {
     const mw = load(env);

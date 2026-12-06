@@ -177,11 +177,10 @@ describe('D1Storage specifics', () => {
     ).toHaveLength(1);
   });
 
-  // BUG (recorded): history is ordered by created_at (ms). Two searches in the
-  // same millisecond (e.g. /api/migrate importing a list in a loop) tie, and
-  // SQLite returns them in insertion order, so the newest is not first.
-  // Un-skip when the query also orders by id DESC.
-  it.skip('keeps newest-first order for searches in the same millisecond', async () => {
+  // Regression (F4, fixed 2026-12-06): history was ordered by created_at
+  // (ms) only, so searches saved in the same millisecond (e.g. /api/migrate
+  // importing a list) tied and the newest was not first. id breaks the tie.
+  it('keeps newest-first order for searches in the same millisecond', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(5_000);
     await s.addSearchHistory('alice', 'old');
     await s.addSearchHistory('alice', 'new');
