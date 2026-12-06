@@ -1,7 +1,6 @@
-/* eslint-disable react-hooks/exhaustive-deps, @typescript-eslint/no-explicit-any */
 'use client';
 
-import { Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 
@@ -12,6 +11,12 @@ import {
   deleteSearchHistory,
   getSearchHistory,
 } from '@/lib/db.client';
+import {
+  aggregateSearchResults,
+  getCategoryCounts,
+  paginate,
+  resultCategory,
+} from '@/lib/search-view';
 import { SearchResult } from '@/lib/types';
 
 import PageLayout from '@/components/PageLayout';
@@ -19,293 +24,376 @@ import VideoCard from '@/components/VideoCard';
 
 import { normalizeSearchQuery } from './zh-converter';
 
-function SearchPageClient() {
-  // 搜索历史
-  const [searchHistory, setSearchHistory] = useState<string[]>([]);
+const PAGE_SIZE = 12;
 
+function SearchPageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState('');
+  const query = searchParams.get('q')?.trim() ?? '';
+  const [input, setInput] = useState(query);
+  const [history, setHistory] = useState<string[]>([]);
+  const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [showResults, setShowResults] = useState(false);
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-
-  // 视图模式：聚合(agg) 或 全部(all)，默认值由环境变量 NEXT_PUBLIC_AGGREGATE_SEARCH_RESULT 决定
-  const defaultAggregate =
-    typeof window !== 'undefined' &&
-    Boolean((window as any).RUNTIME_CONFIG?.AGGREGATE_SEARCH_RESULT);
-
-  const [viewMode, setViewMode] = useState<'agg' | 'all'>(
-    defaultAggregate ? 'agg' : 'all'
-  );
-
-  // 聚合后的结果（按标题和年份分组）
-  const aggregatedResults = useMemo(() => {
-    const map = new Map<string, SearchResult[]>();
-    searchResults.forEach((item) => {
-      // 使用 title + year + type 作为键，若 year 不存在则使用 'unknown'
-      const key = `${item.title}-${item.year || 'unknown'}-${
-        item.episodes.length === 1 ? 'movie' : 'tv'
-      }`;
-      const arr = map.get(key) || [];
-      arr.push(item);
-      map.set(key, arr);
-    });
-    return Array.from(map.entries()).sort((a, b) => {
-      // 標題部分符合的排在前面
-      const aMatch = a[1][0].title.includes(searchQuery.trim());
-      const bMatch = b[1][0].title.includes(searchQuery.trim());
-      if (aMatch && !bMatch) return -1;
-      if (!aMatch && bMatch) return 1;
-
-      // 优先排序：标题与搜索词完全一致的排在前面
-      const aExactMatch = a[1][0].title === searchQuery.trim();
-      const bExactMatch = b[1][0].title === searchQuery.trim();
-
-      if (aExactMatch && !bExactMatch) return -1;
-      if (!aExactMatch && bExactMatch) return 1;
-
-      // 如果都匹配或都不匹配，则按原来的逻辑排序
-      return a[1][0].year === b[1][0].year
-        ? a[0].localeCompare(b[0])
-        : a[1][0].year > b[1][0].year
-        ? -1
-        : 1;
-    });
-  }, [searchResults]);
+  const [hasSearched, setHasSearched] = useState(Boolean(query));
+  const [viewMode, setViewMode] = useState<'agg' | 'all'>('agg');
+  const [category, setCategory] = useState('全部');
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    // 无搜索参数时聚焦搜索框
-    !searchParams.get('q') && document.getElementById('searchInput')?.focus();
-    getSearchHistory().then(setSearchHistory);
+    void getSearchHistory().then(setHistory);
+    if (!query) document.getElementById('searchInput')?.focus();
+    // The initial history load should not repeat for every query.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    // 当搜索参数变化时更新搜索状态
-    const query = searchParams.get('q');
-    if (query) {
-      setSearchQuery(query);
-      fetchSearchResults(query);
-
-      // 保存到搜索历史
-      addSearchHistory(query).then(async () => {
-        const history = await getSearchHistory();
-        setSearchHistory(history);
-      });
-    } else {
-      setShowResults(false);
+    setInput(query);
+    setPage(1);
+    setCategory('全部');
+    if (!query) {
+      setHasSearched(false);
+      setResults([]);
+      return;
     }
-  }, [searchParams]);
 
-  const fetchSearchResults = async (query: string) => {
-    try {
-      setIsLoading(true);
-
-      const response = await apiFetch(
-        `/api/search?q=${encodeURIComponent(query.trim())}`
-      );
-
-      if (!response.ok) {
-        console.error('API 回應錯誤:', response.status, response.statusText);
-        setSearchResults([]);
-        return;
-      }
-
-      const data = await response.json();
-
-      setSearchResults(
-        data.results.sort((a: SearchResult, b: SearchResult) => {
-          // 標題部分符合的排在前面
-          const aMatch = a.title.includes(query.trim());
-          const bMatch = b.title.includes(query.trim());
-          if (aMatch && !bMatch) return -1;
-          if (!aMatch && bMatch) return 1;
-
-          // 优先排序：标题与搜索词完全一致的排在前面
-          const aExactMatch = a.title === query.trim();
-          const bExactMatch = b.title === query.trim();
-
-          if (aExactMatch && !bExactMatch) return -1;
-          if (!aExactMatch && bExactMatch) return 1;
-
-          // 如果都匹配或都不匹配，则按原来的逻辑排序
-          return a.year === b.year
-            ? a.title.localeCompare(b.title)
-            : a.year > b.year
-            ? -1
-            : 1;
-        })
-      );
-      setShowResults(true);
-    } catch (error) {
-      console.error('搜尋請求失敗:', error);
-      setSearchResults([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    // 將搜索內容整理並轉換為簡體中文（來源 API 為簡體）
-    const trimmed = normalizeSearchQuery(searchQuery);
-    if (!trimmed) return;
-
-    // 回显搜索框
-    setSearchQuery(trimmed);
+    let cancelled = false;
+    setHasSearched(true);
     setIsLoading(true);
-    setShowResults(true);
+    void (async () => {
+      try {
+        const response = await apiFetch(
+          `/api/search?q=${encodeURIComponent(query)}`
+        );
+        const data = response.ok
+          ? ((await response.json()) as { results?: SearchResult[] })
+          : { results: [] };
+        if (!cancelled) setResults(data.results ?? []);
+      } catch {
+        if (!cancelled) setResults([]);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    })();
 
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
-    // 直接发请求
-    fetchSearchResults(trimmed);
-
-    // 保存到搜索历史
-    addSearchHistory(trimmed).then(async () => {
-      const history = await getSearchHistory();
-      setSearchHistory(history);
+    void addSearchHistory(query).then(async () => {
+      if (!cancelled) setHistory(await getSearchHistory());
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [query]);
+
+  const groups = useMemo(
+    () => aggregateSearchResults(results, query),
+    [results, query]
+  );
+  const counts = useMemo(() => getCategoryCounts(groups), [groups]);
+  const categories = useMemo(
+    () => ['全部', ...Object.keys(counts).sort((a, b) => a.localeCompare(b))],
+    [counts]
+  );
+  const filteredGroups = useMemo(
+    () =>
+      category === '全部'
+        ? groups
+        : groups.filter((group) => group.category === category),
+    [groups, category]
+  );
+  const filteredResults = useMemo(
+    () =>
+      category === '全部'
+        ? results
+        : results.filter((item) => resultCategory(item) === category),
+    [results, category]
+  );
+  const groupPagination = useMemo(
+    () => paginate(filteredGroups, page, PAGE_SIZE),
+    [filteredGroups, page]
+  );
+  const resultPagination = useMemo(
+    () => paginate(filteredResults, page, PAGE_SIZE),
+    [filteredResults, page]
+  );
+  const pagination =
+    viewMode === 'agg'
+      ? {
+          page: groupPagination.page,
+          totalPages: groupPagination.totalPages,
+          totalItems: groupPagination.totalItems,
+        }
+      : {
+          page: resultPagination.page,
+          totalPages: resultPagination.totalPages,
+          totalItems: resultPagination.totalItems,
+        };
+
+  useEffect(() => {
+    if (pagination.page !== page) setPage(pagination.page);
+  }, [pagination.page, page]);
+
+  const submitSearch = (event: React.FormEvent) => {
+    event.preventDefault();
+    const normalized = normalizeSearchQuery(input);
+    if (!normalized) return;
+    router.push(`/search?q=${encodeURIComponent(normalized)}`);
   };
 
   return (
     <PageLayout activePath='/search'>
-      <div className='px-4 sm:px-10 py-4 sm:py-8 overflow-visible mb-10'>
-        {/* 搜索框 */}
-        <div className='mb-8'>
-          <form onSubmit={handleSearch} className='max-w-2xl mx-auto'>
-            <div className='relative'>
-              <Search className='absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400 dark:text-gray-500' />
+      <div className='mx-auto min-h-[calc(100vh-72px)] max-w-screen-2xl px-4 py-10 sm:px-8 sm:py-16'>
+        <header className='mb-12 border-b border-cinema-line pb-10'>
+          <p className='font-mono text-[10px] uppercase tracking-[0.28em] text-cinema-accent'>
+            Find your next story
+          </p>
+          <h1 className='mt-2 font-display text-5xl font-black uppercase tracking-[-0.03em] sm:text-8xl'>
+            搜尋片庫
+          </h1>
+          <form onSubmit={submitSearch} className='mt-8 flex max-w-4xl'>
+            <label htmlFor='searchInput' className='sr-only'>
+              搜尋電影或劇集
+            </label>
+            <div className='relative min-w-0 flex-1'>
+              <Search className='absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-cinema-muted' />
               <input
                 id='searchInput'
-                type='text'
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder='搜索電影、電視劇...'
-                className='w-full h-12 rounded-lg bg-gray-50/80 py-3 pl-10 pr-4 text-sm text-gray-700 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-400 focus:bg-white border border-gray-200/50 shadow-sm dark:bg-gray-800 dark:text-gray-300 dark:placeholder-gray-500 dark:focus:bg-gray-700 dark:border-gray-700'
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder='輸入電影、劇集名稱'
+                className='h-14 w-full border border-cinema-line bg-cinema-surface py-3 pl-12 pr-4 text-base text-cinema-text placeholder:text-cinema-muted focus:border-cinema-accent focus:outline-none sm:h-16 sm:text-xl'
               />
             </div>
+            <button
+              type='submit'
+              className='h-14 bg-cinema-accent px-5 font-mono text-xs font-bold uppercase tracking-[0.16em] text-black transition hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:h-16 sm:px-8'
+            >
+              搜尋
+            </button>
           </form>
-        </div>
+        </header>
 
-        {/* 搜索结果或搜索历史 */}
-        <div className='max-w-[95%] mx-auto mt-12 overflow-visible'>
-          {isLoading ? (
-            <div className='flex justify-center items-center h-40'>
-              <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-green-500'></div>
-            </div>
-          ) : showResults ? (
-            <section className='mb-12'>
-              {/* 标题 + 聚合开关 */}
-              <div className='mb-8 flex items-center justify-between'>
-                <h2 className='text-xl font-bold text-gray-800 dark:text-gray-200'>
-                  搜索結果
+        {isLoading ? (
+          <div className='flex min-h-64 flex-col items-center justify-center border border-cinema-line bg-cinema-surface'>
+            <div className='h-8 w-8 animate-spin border-2 border-cinema-line border-t-cinema-accent' />
+            <p className='mt-5 font-mono text-xs uppercase tracking-widest text-cinema-muted'>
+              正在搜尋所有可用來源…
+            </p>
+          </div>
+        ) : hasSearched ? (
+          <section>
+            <div className='mb-7 flex flex-col gap-5 border-b border-cinema-line pb-5 lg:flex-row lg:items-end lg:justify-between'>
+              <div>
+                <p className='font-mono text-[10px] uppercase tracking-widest text-cinema-muted'>
+                  {viewMode === 'agg' ? groups.length : results.length} 個結果
+                </p>
+                <h2 className='font-display text-4xl font-bold sm:text-5xl'>
+                  「{query}」
                 </h2>
-                {/* 聚合开关 */}
-                <label className='flex items-center gap-2 cursor-pointer select-none'>
-                  <span className='text-sm text-gray-700 dark:text-gray-300'>
-                    聚合
-                  </span>
-                  <div className='relative'>
-                    <input
-                      type='checkbox'
-                      className='sr-only peer'
-                      checked={viewMode === 'agg'}
-                      onChange={() =>
-                        setViewMode(viewMode === 'agg' ? 'all' : 'agg')
-                      }
-                    />
-                    <div className='w-9 h-5 bg-gray-300 rounded-full peer-checked:bg-green-500 transition-colors dark:bg-gray-600'></div>
-                    <div className='absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4'></div>
-                  </div>
-                </label>
               </div>
-              <div
-                key={`search-results-${viewMode}`}
-                className='justify-start grid grid-cols-3 gap-x-2 gap-y-14 sm:gap-y-20 px-0 sm:px-2 sm:grid-cols-[repeat(auto-fill,_minmax(11rem,_1fr))] sm:gap-x-8'
-              >
-                {viewMode === 'agg'
-                  ? aggregatedResults.map(([mapKey, group]) => {
-                      return (
-                        <div key={`agg-${mapKey}`} className='w-full'>
-                          <VideoCard from='search' items={group} />
-                        </div>
-                      );
-                    })
-                  : searchResults.map((item) => (
-                      <div
-                        key={`all-${item.source}-${item.id}`}
-                        className='w-full'
-                      >
-                        <VideoCard
-                          id={item.id}
-                          title={item.title}
-                          poster={item.poster}
-                          episodes={item.episodes.length}
-                          source={item.source}
-                          source_name={item.source_name}
-                          douban_id={item.douban_id?.toString()}
-                          from='search'
-                        />
-                      </div>
-                    ))}
-                {searchResults.length === 0 && (
-                  <div className='col-span-full text-center text-gray-500 py-8 dark:text-gray-400'>
-                    未找到相关结果
-                  </div>
-                )}
-              </div>
-            </section>
-          ) : searchHistory.length > 0 ? (
-            // 搜索历史
-            <section className='mb-12'>
-              <h2 className='mb-4 text-xl font-bold text-gray-800 text-left dark:text-gray-200'>
-                搜索历史
-                {searchHistory.length > 0 && (
-                  <button
-                    onClick={async () => {
-                      await clearSearchHistory();
-                      setSearchHistory([]);
-                    }}
-                    className='ml-3 text-sm text-gray-500 hover:text-red-500 transition-colors dark:text-gray-400 dark:hover:text-red-500'
-                  >
-                    清空
-                  </button>
-                )}
-              </h2>
-              <div className='flex flex-wrap gap-2'>
-                {searchHistory.map((item) => (
-                  <div key={item} className='relative group'>
+              {results.length > 0 && (
+                <div className='flex gap-2' aria-label='結果顯示方式'>
+                  {(['agg', 'all'] as const).map((mode) => (
                     <button
+                      key={mode}
                       onClick={() => {
-                        setSearchQuery(item);
-                        router.push(
-                          `/search?q=${encodeURIComponent(item.trim())}`
-                        );
+                        setViewMode(mode);
+                        setPage(1);
                       }}
-                      className='px-4 py-2 bg-gray-500/10 hover:bg-gray-300 rounded-full text-sm text-gray-700 transition-colors duration-200 dark:bg-gray-700/50 dark:hover:bg-gray-600 dark:text-gray-300'
+                      aria-pressed={viewMode === mode}
+                      className={`border px-4 py-2 font-mono text-[10px] uppercase tracking-widest transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent ${
+                        viewMode === mode
+                          ? 'border-cinema-accent bg-cinema-accent text-black'
+                          : 'border-cinema-line text-cinema-muted hover:text-cinema-text'
+                      }`}
                     >
-                      {item}
+                      {mode === 'agg' ? '依作品聚合' : '所有來源'}
                     </button>
-                    {/* 删除按钮 */}
-                    <button
-                      aria-label='删除搜索历史'
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        await deleteSearchHistory(item);
-                        const history = await getSearchHistory();
-                        setSearchHistory(history);
-                      }}
-                      className='absolute -top-1 -right-1 w-4 h-4 opacity-0 group-hover:opacity-100 bg-gray-400 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] transition-colors'
-                    >
-                      <X className='w-3 h-3' />
-                    </button>
-                  </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {results.length > 0 && (
+              <div
+                className='mb-8 flex gap-2 overflow-x-auto pb-2'
+                aria-label='內容類型'
+              >
+                {categories.map((item) => (
+                  <button
+                    key={item}
+                    onClick={() => {
+                      setCategory(item);
+                      setPage(1);
+                    }}
+                    aria-pressed={category === item}
+                    className={`whitespace-nowrap border px-4 py-2 font-mono text-[10px] uppercase tracking-wider focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent ${
+                      category === item
+                        ? 'border-cinema-accent text-cinema-accent'
+                        : 'border-cinema-line text-cinema-muted'
+                    }`}
+                  >
+                    {item} {item === '全部' ? groups.length : counts[item]}
+                  </button>
                 ))}
               </div>
-            </section>
-          ) : null}
-        </div>
+            )}
+
+            {pagination.totalItems === 0 ? (
+              <div className='border border-dashed border-cinema-line px-6 py-20 text-center'>
+                <Search className='mx-auto h-7 w-7 text-cinema-accent' />
+                <h3 className='mt-5 font-display text-4xl font-bold'>
+                  沒有找到「{query}」
+                </h3>
+                <p className='mx-auto mt-3 max-w-xl text-sm leading-7 text-cinema-muted'>
+                  請檢查片名、改用較短的關鍵字，或嘗試繁簡體名稱。搜尋結果只會顯示來源實際回傳的作品。
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className='grid grid-cols-3 gap-x-3 gap-y-12 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-6 xl:grid-cols-7'>
+                  {viewMode === 'agg'
+                    ? groupPagination.items.map((typedGroup) => {
+                        return (
+                          <div key={typedGroup.key} className='min-w-0'>
+                            <VideoCard from='search' items={typedGroup.items} />
+                            <div className='mt-2 flex min-h-5 flex-wrap gap-1'>
+                              {typedGroup.sourceNames
+                                .slice(0, 2)
+                                .map((name) => (
+                                  <span
+                                    key={name}
+                                    className='border border-cinema-line px-1.5 py-0.5 font-mono text-[8px] uppercase text-cinema-muted'
+                                  >
+                                    {name}
+                                  </span>
+                                ))}
+                              {typedGroup.sourceNames.length > 2 && (
+                                <span className='border border-cinema-line px-1.5 py-0.5 font-mono text-[8px] text-cinema-muted'>
+                                  +{typedGroup.sourceNames.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    : resultPagination.items.map((typedItem) => {
+                        return (
+                          <div
+                            key={`${typedItem.source}-${typedItem.id}`}
+                            className='min-w-0'
+                          >
+                            <VideoCard
+                              id={typedItem.id}
+                              title={typedItem.title}
+                              poster={typedItem.poster}
+                              episodes={typedItem.episodes.length}
+                              source={typedItem.source}
+                              source_name={typedItem.source_name}
+                              year={typedItem.year}
+                              douban_id={typedItem.douban_id?.toString()}
+                              from='search'
+                            />
+                            {typedItem.source_name && (
+                              <span className='mt-2 inline-block border border-cinema-line px-1.5 py-0.5 font-mono text-[8px] uppercase text-cinema-muted'>
+                                {typedItem.source_name}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                </div>
+
+                {pagination.totalPages > 1 && (
+                  <nav
+                    aria-label='搜尋結果分頁'
+                    className='mt-16 flex items-center justify-center gap-2'
+                  >
+                    <button
+                      aria-label='上一頁'
+                      disabled={pagination.page === 1}
+                      onClick={() => setPage((current) => current - 1)}
+                      className='border border-cinema-line p-3 text-cinema-text disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+                    >
+                      <ChevronLeft className='h-4 w-4' />
+                    </button>
+                    {Array.from(
+                      { length: pagination.totalPages },
+                      (_, index) => index + 1
+                    ).map((pageNumber) => (
+                      <button
+                        key={pageNumber}
+                        onClick={() => setPage(pageNumber)}
+                        aria-current={
+                          pageNumber === pagination.page ? 'page' : undefined
+                        }
+                        className={`h-10 min-w-10 border px-3 font-mono text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent ${
+                          pageNumber === pagination.page
+                            ? 'border-cinema-accent bg-cinema-accent text-black'
+                            : 'border-cinema-line text-cinema-muted'
+                        }`}
+                      >
+                        {pageNumber}
+                      </button>
+                    ))}
+                    <button
+                      aria-label='下一頁'
+                      disabled={pagination.page === pagination.totalPages}
+                      onClick={() => setPage((current) => current + 1)}
+                      className='border border-cinema-line p-3 text-cinema-text disabled:cursor-not-allowed disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+                    >
+                      <ChevronRight className='h-4 w-4' />
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
+          </section>
+        ) : history.length > 0 ? (
+          <section className='max-w-4xl'>
+            <div className='mb-5 flex items-center justify-between border-b border-cinema-line pb-3'>
+              <h2 className='font-display text-3xl font-bold'>搜尋紀錄</h2>
+              <button
+                onClick={async () => {
+                  await clearSearchHistory();
+                  setHistory([]);
+                }}
+                className='font-mono text-[10px] uppercase tracking-widest text-cinema-muted hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+              >
+                清空
+              </button>
+            </div>
+            <div className='flex flex-wrap gap-2'>
+              {history.map((item) => (
+                <div
+                  key={item}
+                  className='group flex border border-cinema-line'
+                >
+                  <button
+                    onClick={() =>
+                      router.push(`/search?q=${encodeURIComponent(item)}`)
+                    }
+                    className='px-4 py-2 text-sm text-cinema-muted transition hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+                  >
+                    {item}
+                  </button>
+                  <button
+                    aria-label={`刪除搜尋紀錄 ${item}`}
+                    onClick={async () => {
+                      await deleteSearchHistory(item);
+                      setHistory(await getSearchHistory());
+                    }}
+                    className='border-l border-cinema-line px-2 text-cinema-muted hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+                  >
+                    <X className='h-3 w-3' />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <p className='font-mono text-xs uppercase tracking-widest text-cinema-muted'>
+            輸入片名開始搜尋
+          </p>
+        )}
       </div>
     </PageLayout>
   );
@@ -313,7 +401,7 @@ function SearchPageClient() {
 
 export default function SearchPage() {
   return (
-    <Suspense>
+    <Suspense fallback={<div className='min-h-screen bg-cinema-bg' />}>
       <SearchPageClient />
     </Suspense>
   );

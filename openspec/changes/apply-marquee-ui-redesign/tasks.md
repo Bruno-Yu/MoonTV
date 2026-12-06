@@ -18,7 +18,7 @@
 
 ## 5. Layer 5 - Search
 
-- [ ] 5.1 Keep search completion atomic and pagination client-side: default to aggregation, show real type/source counts, paginate deterministic grouped results, reset page after search state changes, and avoid live-source/fastest claims; satisfy "Search results paginate predictably" with the twelve-group page example test, `pnpm test:ci`, and `pnpm pages:build`.
+- [x] 5.1 Keep search completion atomic and pagination client-side: default to aggregation, show real type/source counts, paginate deterministic grouped results, reset page after search state changes, and avoid live-source/fastest claims; satisfy "Search results paginate predictably" with the twelve-group page example test, `pnpm test:ci`, and `pnpm pages:build`.
 
 ## 6. Layer 6 - Detail and player
 
