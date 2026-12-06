@@ -31,11 +31,15 @@ export async function generateMetadata(): Promise<Metadata> {
     title: config.SiteConfig.SiteName,
     description: '影视聚合',
     manifest: '/manifest.json',
+    icons: {
+      icon: '/favicon.ico',
+      apple: '/icons/apple-touch-icon.png',
+    },
   };
 }
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  themeColor: '#0A0A0C',
 };
 
 export default function RootLayout({
