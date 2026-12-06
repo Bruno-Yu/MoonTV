@@ -4,6 +4,8 @@
  *
  */
 
+import * as OpenCC from 'opencc-js/t2cn';
+
 export class TrieNode {
   map: Map<string, TrieNode>;
   k: string;
@@ -105,10 +107,16 @@ for (let i = 0; i < simplified.length; i++) {
   t2sTrie.add(traditional[i], simplified[i]);
 }
 
+// 繁轉簡用 OpenCC（照詞轉換、約 50 KB）：逐字表漏了一些字，例如「昇」，
+// 使用者打「擇日飛昇」時會送出「择日飞昇」，來源只認「择日飞升」而找不到。
+const openccT2s = OpenCC.Converter({ from: 'tw', to: 'cn' });
+
 export const zhConverter = {
   Trie,
   s2t: (text: string, trie = s2tTrie) => applyTrieConversion(text, trie),
-  t2s: (text: string, trie = t2sTrie) => applyTrieConversion(text, trie),
+  t2s: (text: string) => openccT2s(text),
+  /** 舊的逐字繁轉簡，只留給需要比對的測試使用。 */
+  t2sLegacy: (text: string, trie = t2sTrie) => applyTrieConversion(text, trie),
 };
 
 /**

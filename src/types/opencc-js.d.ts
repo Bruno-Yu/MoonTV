@@ -6,3 +6,11 @@ declare module 'opencc-js/cn2t' {
     to: Locale;
   }): (text: string) => string;
 }
+
+declare module 'opencc-js/t2cn' {
+  type Locale = 'cn' | 'tw' | 'twp' | 'hk' | 'jp' | 't';
+  export function Converter(options: {
+    from: Locale;
+    to: Locale;
+  }): (text: string) => string;
+}
