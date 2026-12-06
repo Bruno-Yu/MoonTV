@@ -1,0 +1,243 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "task": "MoonTV UI 改版前的測試基準線與 CI",
+    "agent": "claude-code@mac-mini (Orca worker task_083355820081)",
+    "model": "claude-opus-5-5",
+    "scope": "write",
+    "done_means": "pnpm test:ci（lint＋typecheck＋全部測試＋coverage）本機通過；ci.yml 已 commit 未 push；stacked 分支；附覆蓋率前後對照與 bug 清單",
+    "finished_at": "2026-12-06T12:37:00+08:00",
+    "report_md": "test-baseline-2026-12-06.md"
+  },
+  "summary": "加了 281 個有效測試（14→295，5 個是已記錄 bug 的 skip），覆蓋率從 9.4% 提升到 95.0% lines，pnpm test:ci 和 GitHub Actions CI 都已設好；沒有改任何執行期程式碼。發現 2 個中度 bug（/api/searchhistory 繞過認證、第 2 頁以後集數加倍），都只記錄沒修。",
+  "questions": [
+    {
+      "question": "1. 基準線：原本的測試與覆蓋率",
+      "answer": "原本有 Jest 27＋next/jest，3 個檔案、14 個測試；同一個範圍的覆蓋率是 9.4% lines、8.2% branches（整個 src 是 5.3%/3.6%）",
+      "finding_ids": ["F7"]
+    },
+    {
+      "question": "2. 改版時不能壞的行為的測試",
+      "answer": "搜尋聚合、API routes、認證（HMAC cookie／PASSWORD）、Redis 和 D1 儲存（D1 用真的 SQLite）、localStorage 客戶端、圖片 fallback、config.json、播放網址都有單元或整合測試；上游一律用 fixture，沒有連網",
+      "finding_ids": ["F7"]
+    },
+    {
+      "question": "3. 單一指令",
+      "answer": "pnpm test:ci = pnpm lint && pnpm typecheck && jest --ci --coverage（有覆蓋率門檻），本機通過",
+      "finding_ids": ["F7"]
+    },
+    {
+      "question": "4. CI workflow",
+      "answer": ".github/workflows/ci.yml：PR 和 push 到 main 時跑 pnpm test:ci（Node 版本看 .nvmrc、pnpm 用 frozen lockfile），已 commit 在 Bruno-Yu/test-4-ci，沒有 push",
+      "no_finding_reason": "純設定，沒有發現問題"
+    },
+    {
+      "question": "5. 發現的 bug",
+      "answer": "6 個，都沒修，都附了寫好預期行為、先 skip 的測試（F6 只是看程式碼確認）",
+      "finding_ids": ["F1", "F2", "F3", "F4", "F5", "F6"]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "/api/searchhistory 繞過認證（任何人可讀寫任一使用者搜尋紀錄）",
+      "detail": "middleware 的 shouldSkipAuth/isPublicApiPath 用 startsWith('/api/search')，也符合 /api/searchhistory；該 route 只讀 cookie 內未驗簽的 username。D1 多使用者正式版受影響。",
+      "severity": "medium",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/middleware.ts:193-221",
+          "excerpt": "['/api/search', ...].some((p) => pathname.startsWith(p))"
+        },
+        {
+          "type": "command",
+          "ref": "npx jest src/__tests__/middleware -t searchhistory（拿掉 skip）",
+          "excerpt": "Expected: 401 Received: 200"
+        }
+      ],
+      "recommendation": "路徑比對改成整段比對（pathname === p || pathname.startsWith(p + '/')），修好後拿掉 middleware.test.ts 的 it.skip",
+      "reversible": true,
+      "needs_owner": true
+    },
+    {
+      "id": "F2",
+      "title": "搜尋第 2 頁以後的選集會把所有播放源合併（集數變成兩倍）",
+      "detail": "第 1 頁用 $$$ 分開、取集數最多的播放源；第 2 頁以後對整個 vod_play_url 做 match，2 個播放源各 12 集會變成 24 集，播放的集數會錯。",
+      "severity": "medium",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/downstream.ts:181-185",
+          "excerpt": "episodes = item.vod_play_url.match(m3u8Regex) || [];"
+        },
+        {
+          "type": "command",
+          "ref": "npx jest downstream.parse -t 'extra pages'（拿掉 skip）",
+          "excerpt": "Expected [2,2], Received [2,4]"
+        }
+      ],
+      "recommendation": "第 2 頁以後改用和第 1 頁相同的解析函式，修好後拿掉 downstream.parse.test.ts 的 it.skip",
+      "reversible": true,
+      "needs_owner": true
+    },
+    {
+      "id": "F3",
+      "title": "/api/register 的 cookie 沒有 HttpOnly 和 Secure（login 有）",
+      "detail": "新帳號在重新登入前，頁面 JS 讀得到 auth cookie。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/app/api/register/route.ts:108-112"
+        },
+        {
+          "type": "command",
+          "ref": "auth-routes.test.ts 'register sets the same HttpOnly/Secure cookie as login'（拿掉 skip 後失敗）"
+        }
+      ],
+      "recommendation": "記錄；有空再修，修好後拿掉對應的 it.skip"
+    },
+    {
+      "id": "F4",
+      "title": "D1 搜尋紀錄在同一毫秒寫入時排序不穩定",
+      "detail": "ORDER BY created_at 沒有用 id 當第二排序；migrate 迴圈匯入時最新的不一定排第一。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/d1.db.ts:351,385"
+        },
+        {
+          "type": "command",
+          "ref": "storage.contract.test.ts 'same millisecond'（拿掉 skip 後失敗）"
+        }
+      ],
+      "recommendation": "記錄；有空再修，修好後拿掉對應的 it.skip"
+    },
+    {
+      "id": "F5",
+      "title": "titleSimilarity 遇到重複字時，相同片名不到 1 分",
+      "detail": "只比對第一次出現的位置；分數仍高於 0.4，但候選之間的排序可能錯。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/image-helper.ts:149-165"
+        },
+        {
+          "type": "command",
+          "ref": "image-helper.test.ts 'repeated characters'（拿掉 skip 後失敗）"
+        }
+      ],
+      "recommendation": "記錄；有空再修，修好後拿掉對應的 it.skip"
+    },
+    {
+      "id": "F6",
+      "title": "RedisStorage 用明文存密碼",
+      "detail": "u:<user>:pwd 存的是原始密碼；D1 存 HMAC。正式版用 D1，目前不受影響。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/redis.db.ts:140-150"
+        }
+      ],
+      "recommendation": "如果之後改回 Redis，先改成存雜湊"
+    },
+    {
+      "id": "F7",
+      "title": "覆蓋率從 9.4% 提升到 95.0% lines（branches 8.2% → 86.8%），290 個測試通過",
+      "detail": "src/lib 11.6→94.2%、API 1.9→95.8%、middleware 0→97.4%（lines）。門檻 statements 90／branches 84／functions 95／lines 92。Node 20.10 和 22.22 都通過；pnpm build 通過。",
+      "severity": "info",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "command",
+          "ref": "pnpm test:ci",
+          "excerpt": "Test Suites: 20 passed; Tests: 5 skipped, 290 passed; Lines 95.01%"
+        },
+        {
+          "type": "file",
+          "ref": "docs/reports/test-baseline-2026-12-06.md"
+        }
+      ]
+    }
+  ],
+  "unverified": [
+    {
+      "what": "GitHub Actions 實際跑起來的結果",
+      "why": "規定不能 push，所以 workflow 只在本機驗證過 YAML 和指令"
+    },
+    {
+      "what": "Cloudflare workerd／pnpm pages:build",
+      "why": "測試在 Node＋Edge primitives 上跑；執行期程式碼沒改，所以沒有重跑 pages:build"
+    },
+    {
+      "what": "spectra validate",
+      "why": "Spectra CLI 在 worktree 裡會指向 main checkout，找不到這個 change"
+    }
+  ],
+  "decisions": [
+    {
+      "question": "F1（/api/searchhistory 繞過認證）要現在修嗎？",
+      "options": [
+        "開一個獨立的 Spectra change 修 middleware 的路徑比對，然後拿掉 skip",
+        "等 UI 改版後再修",
+        "不修"
+      ],
+      "recommended": 0,
+      "why": "正式版是多使用者 D1，任何人都能讀寫別人的搜尋紀錄；修法很小，而且已經有現成的測試"
+    },
+    {
+      "question": "要把 CI 設成 required check 嗎？",
+      "options": [
+        "push 後在 GitHub branch protection 把 CI / test 設成 required",
+        "只跑、不擋"
+      ],
+      "recommended": 0,
+      "why": "沒有設成 required，測試失敗還是能合併，達不到「改 A 壞 B」防護的目的"
+    }
+  ],
+  "changes_made": [
+    {
+      "path": "src/test-utils/, jest.polyfills.js, jest.config.js, package.json, pnpm-lock.yaml, openspec/changes/add-test-baseline-and-ci/",
+      "what": "測試工具、coverage 設定、test:ci、devDependency sql.js、Spectra change（Bruno-Yu/test-1-tooling 73d3832）",
+      "rollback": "刪除這幾個分支，或 git revert 73d3832"
+    },
+    {
+      "path": "src/**/__tests__/*.test.ts, .eslintrc.js",
+      "what": "單元測試與整合測試，eslint 對測試檔的 override（test-2-lib 9886a6d、test-3-api 9295191）",
+      "rollback": "git revert 9295191 9886a6d"
+    },
+    {
+      "path": ".github/workflows/ci.yml, docs/reports/",
+      "what": "CI workflow 與這份報告（Bruno-Yu/test-4-ci）",
+      "rollback": "git revert 該分支的 commit"
+    }
+  ],
+  "sources": [
+    "/Users/bruno-admin/.agent-shared-memory/memory/moontv.md",
+    "/Users/bruno-admin/.agent-shared-memory/memory/dev-quality.md",
+    "/Users/bruno-admin/.agent-shared-memory/handoffs/moontv.md",
+    "CLAUDE.md",
+    "AGENTS.md"
+  ],
+  "self_check": {
+    "all_questions_answered": true,
+    "no_secrets_printed": true,
+    "scope_respected": true
+  }
+}

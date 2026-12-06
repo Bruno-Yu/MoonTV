@@ -82,4 +82,17 @@ module.exports = {
     React: true,
     JSX: true,
   },
+  overrides: [
+    {
+      // Tests load modules after setting env (require inside isolateModules),
+      // poke at untyped globals, and assert on console output.
+      files: ['**/__tests__/**', 'src/test-utils/**', 'jest.*.js'],
+      rules: {
+        '@typescript-eslint/no-var-requires': 'off',
+        '@typescript-eslint/no-explicit-any': 'off',
+        'no-console': 'off',
+        '@typescript-eslint/no-non-null-assertion': 'off',
+      },
+    },
+  ],
 };

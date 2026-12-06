@@ -17,6 +17,14 @@ const customJestConfig = {
 
   testEnvironment: 'jest-environment-jsdom',
 
+  // `next build` output contains a copy of package.json (Haste name clash).
+  modulePathIgnorePatterns: ['<rootDir>/.next/'],
+
+  // Route tests load every API route in a fresh module registry. With a cold
+  // transform cache and coverage on (always the case in CI) the first load in
+  // a suite can take several seconds.
+  testTimeout: 30000,
+
   /**
    * Absolute imports and Module Path Aliases
    */
@@ -42,6 +50,12 @@ const customJestConfig = {
     '!src/**/__tests__/**',
   ],
   coverageReporters: ['text', 'text-summary', 'json-summary', 'lcov'],
+  // Floor just under the level reached when the baseline was added
+  // (2026-12-06: 93% statements, 87% branches, 97% functions, 95% lines).
+  // Raise it as coverage grows; do not lower it to make a change pass.
+  coverageThreshold: {
+    global: { statements: 90, branches: 84, functions: 95, lines: 92 },
+  },
 };
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async

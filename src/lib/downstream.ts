@@ -1,3 +1,5 @@
+/* eslint-disable no-console */
+
 import { API_CONFIG, ApiSite, getConfig } from '@/lib/config';
 import {
   fetchAlternativePosterUrl,
@@ -70,6 +72,45 @@ interface ApiSearchItem {
   type_name?: string;
 }
 
+/**
+ * 把來源回傳的一筆 CMS 資料轉成 SearchResult。
+ * 多個播放源以 $$$ 分隔時，只取 m3u8 集數最多的那一個。
+ */
+function toSearchResult(item: ApiSearchItem, apiSite: ApiSite): SearchResult {
+  let episodes: string[] = [];
+
+  if (item.vod_play_url) {
+    const m3u8Regex = /\$(https?:\/\/[^"'\s]+?\.m3u8)/g;
+    const vod_play_url_array = item.vod_play_url.split('$$$');
+    vod_play_url_array.forEach((url: string) => {
+      const matches = url.match(m3u8Regex) || [];
+      if (matches.length > episodes.length) {
+        episodes = matches;
+      }
+    });
+  }
+
+  episodes = Array.from(new Set(episodes)).map((link: string) => {
+    link = link.substring(1);
+    const parenIndex = link.indexOf('(');
+    return parenIndex > 0 ? link.substring(0, parenIndex) : link;
+  });
+
+  return {
+    id: item.vod_id,
+    title: item.vod_name.trim().replace(/\s+/g, ' '),
+    poster: item.vod_pic,
+    episodes,
+    source: apiSite.key,
+    source_name: apiSite.name,
+    class: item.vod_class,
+    year: item.vod_year ? item.vod_year.match(/\d{4}/)?.[0] || '' : '',
+    desc: cleanHtmlTags(item.vod_content || ''),
+    type_name: item.type_name,
+    douban_id: item.vod_douban_id,
+  };
+}
+
 export async function searchFromApi(
   apiSite: ApiSite,
   rawQuery: string
@@ -80,7 +121,6 @@ export async function searchFromApi(
     const apiBaseUrl = apiSite.api;
     const apiUrl =
       apiBaseUrl + API_CONFIG.search.path + encodeURIComponent(query);
-    const apiName = apiSite.name;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 8000);
@@ -106,40 +146,9 @@ export async function searchFromApi(
       return [];
     }
 
-    const results = data.list.map((item: ApiSearchItem) => {
-      let episodes: string[] = [];
-
-      if (item.vod_play_url) {
-        const m3u8Regex = /\$(https?:\/\/[^"'\s]+?\.m3u8)/g;
-        const vod_play_url_array = item.vod_play_url.split('$$$');
-        vod_play_url_array.forEach((url: string) => {
-          const matches = url.match(m3u8Regex) || [];
-          if (matches.length > episodes.length) {
-            episodes = matches;
-          }
-        });
-      }
-
-      episodes = Array.from(new Set(episodes)).map((link: string) => {
-        link = link.substring(1);
-        const parenIndex = link.indexOf('(');
-        return parenIndex > 0 ? link.substring(0, parenIndex) : link;
-      });
-
-      return {
-        id: item.vod_id,
-        title: item.vod_name.trim().replace(/\s+/g, ' '),
-        poster: item.vod_pic,
-        episodes,
-        source: apiSite.key,
-        source_name: apiName,
-        class: item.vod_class,
-        year: item.vod_year ? item.vod_year.match(/\d{4}/)?.[0] || '' : '',
-        desc: cleanHtmlTags(item.vod_content || ''),
-        type_name: item.type_name,
-        douban_id: item.vod_douban_id,
-      };
-    });
+    const results = data.list.map((item: ApiSearchItem) =>
+      toSearchResult(item, apiSite)
+    );
 
     const pageCount = data.pagecount || 1;
     const pagesToFetch = Math.min(pageCount - 1, MAX_SEARCH_PAGES - 1);
@@ -176,36 +185,10 @@ export async function searchFromApi(
             if (!pageData || !pageData.list || !Array.isArray(pageData.list))
               return [];
 
-            return pageData.list.map((item: ApiSearchItem) => {
-              let episodes: string[] = [];
-
-              if (item.vod_play_url) {
-                const m3u8Regex = /\$(https?:\/\/[^"'\s]+?\.m3u8)/g;
-                episodes = item.vod_play_url.match(m3u8Regex) || [];
-              }
-
-              episodes = Array.from(new Set(episodes)).map((link: string) => {
-                link = link.substring(1);
-                const parenIndex = link.indexOf('(');
-                return parenIndex > 0 ? link.substring(0, parenIndex) : link;
-              });
-
-              return {
-                id: item.vod_id,
-                title: item.vod_name.trim().replace(/\s+/g, ' '),
-                poster: item.vod_pic,
-                episodes,
-                source: apiSite.key,
-                source_name: apiName,
-                class: item.vod_class,
-                year: item.vod_year
-                  ? item.vod_year.match(/\d{4}/)?.[0] || ''
-                  : '',
-                desc: cleanHtmlTags(item.vod_content || ''),
-                type_name: item.type_name,
-                douban_id: item.vod_douban_id,
-              };
-            });
+            // 與第 1 頁使用同一個解析函式，避免多播放源時集數被合併加倍
+            return pageData.list.map((item: ApiSearchItem) =>
+              toSearchResult(item, apiSite)
+            );
           } catch (error) {
             return [];
           }
