@@ -393,9 +393,9 @@ function HomeClient() {
               hotTvShows.map((show, index) => (
                 <div
                   key={show.id}
-                  className='relative w-28 min-w-28 sm:w-44 sm:min-w-44'
+                  className='relative w-32 min-w-32 pl-4 pt-5 sm:w-52 sm:min-w-52 sm:pl-8 sm:pt-6'
                 >
-                  <span className='absolute -left-2 -top-5 z-20 font-display text-6xl font-black text-cinema-accent [text-shadow:2px_2px_0_#08080a]'>
+                  <span className='absolute left-0 top-0 z-20 font-display text-6xl font-black leading-none text-cinema-accent [text-shadow:2px_2px_0_#08080a]'>
                     {index + 1}
                   </span>
                   <VideoCard
