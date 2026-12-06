@@ -13,6 +13,8 @@ import {
   getAllPlayRecords,
 } from '@/lib/db.client';
 import {
+  homeCategoryLinks,
+  homeDoubanRequests,
   HomeFavoriteItem,
   HomePlayItem,
   toHomeFavoriteItems,
@@ -27,13 +29,6 @@ import { PosterArtwork } from '@/components/TextCover';
 import VideoCard from '@/components/VideoCard';
 
 type HomeTab = 'home' | 'favorites' | 'history';
-
-const categoryLinks = [
-  ['熱門電影', '/douban?type=movie&tag=熱門&title=熱門電影'],
-  ['熱門劇集', '/douban?type=tv&tag=熱門&title=熱門劇集'],
-  ['高分電影', '/douban?type=movie&tag=豆瓣高分&title=高分電影'],
-  ['華語劇集', '/douban?type=tv&tag=華語&title=華語劇集'],
-] as const;
 
 function formatTime(seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0) return '尚未開始';
@@ -166,8 +161,8 @@ function HomeClient() {
       try {
         const [moviesResponse, tvResponse, favorites, records] =
           await Promise.all([
-            apiFetch('/api/douban?type=movie&tag=熱門'),
-            apiFetch('/api/douban?type=tv&tag=熱門'),
+            apiFetch(homeDoubanRequests.hotMovies),
+            apiFetch(homeDoubanRequests.hotTv),
             getAllFavorites(),
             getAllPlayRecords(),
           ]);
@@ -313,7 +308,7 @@ function HomeClient() {
           aria-label='內容分類'
           className='mb-12 flex gap-2 overflow-x-auto pb-2'
         >
-          {categoryLinks.map(([label, href]) => (
+          {homeCategoryLinks.map(([label, href]) => (
             <Link
               key={label}
               href={href}
@@ -395,10 +390,7 @@ function HomeClient() {
         )}
 
         <section className='mb-16'>
-          <SectionHeading
-            title='熱門劇集'
-            href='/douban?type=tv&tag=熱門&title=熱門劇集'
-          />
+          <SectionHeading title='熱門劇集' href={homeCategoryLinks[1][1]} />
           <ScrollableRow>
             {loading ? (
               <PosterSkeletons />
@@ -425,10 +417,7 @@ function HomeClient() {
         </section>
 
         <section className='mb-8'>
-          <SectionHeading
-            title='熱門電影'
-            href='/douban?type=movie&tag=熱門&title=熱門電影'
-          />
+          <SectionHeading title='熱門電影' href={homeCategoryLinks[0][1]} />
           <ScrollableRow>
             {loading ? (
               <PosterSkeletons />

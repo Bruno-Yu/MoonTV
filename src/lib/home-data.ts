@@ -1,5 +1,19 @@
 import type { Favorite, PlayRecord } from '@/lib/db.client';
 
+// Douban only recognises its own Simplified Chinese tags; a Traditional tag
+// such as 熱門 returns an empty list. Labels stay Traditional, tags do not.
+export const homeDoubanRequests = {
+  hotMovies: '/api/douban?type=movie&tag=热门',
+  hotTv: '/api/douban?type=tv&tag=热门',
+} as const;
+
+export const homeCategoryLinks = [
+  ['熱門電影', '/douban?type=movie&tag=热门&title=熱門電影'],
+  ['熱門劇集', '/douban?type=tv&tag=热门&title=熱門劇集'],
+  ['高分電影', '/douban?type=movie&tag=豆瓣高分&title=高分電影'],
+  ['華語劇集', '/douban?type=tv&tag=国产剧&title=華語劇集'],
+] as const;
+
 export interface HomePlayItem extends PlayRecord {
   key: string;
   source: string;
