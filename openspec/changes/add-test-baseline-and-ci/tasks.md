@@ -18,4 +18,4 @@
 
 ## 4. CI (branch `Bruno-Yu/test-4-ci`)
 
-- [ ] 4.1 Add `.github/workflows/ci.yml`. Verify: YAML lints; `pnpm test:ci` passes locally.
+- [x] 4.1 Add `.github/workflows/ci.yml`. Verify: YAML lints; `pnpm test:ci` passes locally.
