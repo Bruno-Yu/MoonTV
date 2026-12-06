@@ -14,7 +14,19 @@
 }
 
 :root {
-  --foreground-rgb: 255, 255, 255;
+  --cinema-bg: #0a0a0c;
+  --cinema-surface-1: #121216;
+  --cinema-surface-2: #1a1a20;
+  --cinema-surface-3: #24242c;
+  --cinema-line: rgba(255, 255, 255, 0.08);
+  --cinema-line-strong: rgba(255, 255, 255, 0.14);
+  --cinema-text: #f3efe6;
+  --cinema-muted: #a39e94;
+  --cinema-faint: #66625b;
+  --cinema-accent: #ffb23f;
+  --cinema-accent-ink: #1c1200;
+  --cinema-ok: #5be3a0;
+  --cinema-bad: #ff6a55;
 }
 
 html,
@@ -26,20 +38,19 @@ body {
 }
 
 body {
-  color: rgb(var(--foreground-rgb));
+  background: var(--cinema-bg);
+  color: var(--cinema-text);
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
 }
 
-html:not(.dark) body {
-  background: linear-gradient(
-    180deg,
-    #e6f3fb 0%,
-    #eaf3f7 18%,
-    #f7f7f3 38%,
-    #e9ecef 60%,
-    #dbe3ea 80%,
-    #d3dde6 100%
-  );
-  background-attachment: fixed;
+::selection {
+  background: var(--cinema-accent);
+  color: var(--cinema-accent-ink);
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--cinema-accent);
+  outline-offset: 3px;
 }
 
 /* 自定义滚动条样式 */
@@ -127,6 +138,17 @@ html:not(.dark) body {
   animation-duration: 0.8s;
   animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
   animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /*

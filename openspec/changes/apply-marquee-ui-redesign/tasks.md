@@ -5,8 +5,8 @@
 
 ## 2. Layer 2 - Visual foundation
 
-- [ ] 2.1 Use CSS variables and next font variables as the visual foundation, add Direction A Tailwind tokens, preserve reduced motion, and set the default site name to MoonTV; verify computed classes/content in tests plus `pnpm test:ci` and `pnpm pages:build`.
-- [ ] 2.2 Use a reusable text-typeset cover for missing or failed posters and satisfy "Missing posters use a text cover" for both absent URLs and image errors; verify `TextCover` and card fallback component tests.
+- [x] 2.1 Use CSS variables and next font variables as the visual foundation, add Direction A Tailwind tokens, preserve reduced motion, and set the default site name to MoonTV; verify computed classes/content in tests plus `pnpm test:ci` and `pnpm pages:build`.
+- [x] 2.2 Use a reusable text-typeset cover for missing or failed posters and satisfy "Missing posters use a text cover" for both absent URLs and image errors; verify `TextCover` and card fallback component tests.
 
 ## 3. Layer 3 - Application shell
 

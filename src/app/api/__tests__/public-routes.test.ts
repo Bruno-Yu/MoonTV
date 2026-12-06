@@ -402,7 +402,7 @@ describe('GET /api/douban', () => {
 describe('GET /api/server-config', () => {
   it('reports site name and storage type, with an API token only when API_SECRET is set', async () => {
     let body = await (await get('server-config', '/api/server-config')).json();
-    expect(body).toEqual({ SiteName: 'LunaTV', StorageType: 'localstorage' });
+    expect(body).toEqual({ SiteName: 'MoonTV', StorageType: 'localstorage' });
 
     process.env.API_SECRET = 'api-secret';
     body = await (await get('server-config', '/api/server-config')).json();

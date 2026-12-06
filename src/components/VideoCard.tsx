@@ -1,5 +1,4 @@
 import { CheckCircle, Heart, Link, PlayCircleIcon } from 'lucide-react';
-import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -7,6 +6,7 @@ import { deletePlayRecord, isFavorited, toggleFavorite } from '@/lib/db.client';
 import { SearchResult } from '@/lib/types';
 
 import { ImagePlaceholder } from '@/components/ImagePlaceholder';
+import { PosterArtwork } from '@/components/TextCover';
 
 interface VideoCardProps {
   id?: string;
@@ -236,33 +236,21 @@ export default function VideoCard({
     >
       {/* 海报容器 */}
       <div className='relative aspect-[2/3] overflow-hidden rounded-lg transition-all duration-300'>
-        {/* 骨架屏 */}
-        {!isLoaded && <ImagePlaceholder aspectRatio='aspect-[2/3]' />}
-
-        {/* 图片加载动画 */}
-        {isDoubanPoster ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={actualPoster}
-            alt={actualTitle}
-            className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out ${
-              isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95 blur-sm'
-            } group-hover:scale-105`}
-            onLoad={() => setIsLoaded(true)}
-          />
-        ) : (
-          <Image
-            src={actualPoster}
-            alt={actualTitle}
-            fill
-            className={`object-cover transition-all duration-700 ease-out ${
-              isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-95 blur-sm'
-            } group-hover:scale-105`}
-            onLoad={() => setIsLoaded(true)}
-            referrerPolicy='no-referrer'
-            priority={false}
-          />
+        {/* 缺圖或載入失敗時以真實片名排成文字封面。 */}
+        {!isLoaded && actualPoster && (
+          <ImagePlaceholder aspectRatio='aspect-[2/3]' />
         )}
+        <PosterArtwork
+          src={actualPoster}
+          title={actualTitle}
+          year={actualYear}
+          onLoad={() => setIsLoaded(true)}
+          className={`transition-all duration-700 ease-out ${
+            !actualPoster || isLoaded
+              ? 'opacity-100 scale-100'
+              : 'opacity-0 scale-95 blur-sm'
+          } group-hover:scale-105`}
+        />
 
         {/* 悬浮层 - 添加渐变动画效果 */}
         <div className='absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center'>

@@ -93,7 +93,7 @@ describe('localstorage mode', () => {
       NEXT_PUBLIC_ENABLE_REGISTER: undefined,
       NEXT_PUBLIC_SEARCH_MAX_PAGE: undefined,
     }).getConfig();
-    expect(d.SiteConfig.SiteName).toBe('LunaTV');
+    expect(d.SiteConfig.SiteName).toBe('MoonTV');
     expect(d.SiteConfig.SearchDownstreamMaxPage).toBe(5);
     expect(d.SiteConfig.SearchResultDefaultAggregate).toBe(true);
     expect(d.UserConfig).toEqual({ AllowRegister: false, Users: [] });
@@ -253,7 +253,7 @@ describe('database mode (Redis)', () => {
     await resetConfig();
 
     const cfg = getConfig();
-    expect(cfg.SiteConfig.SiteName).toBe('LunaTV');
+    expect(cfg.SiteConfig.SiteName).toBe('MoonTV');
     expect(cfg.SourceConfig.map((s) => s.key)).toEqual(
       fileSources.map((s) => s.key)
     );
@@ -261,6 +261,6 @@ describe('database mode (Redis)', () => {
     expect(cfg.UserConfig.Users[0]).toEqual({ username: owner, role: 'owner' });
     expect(
       JSON.parse(r.strings.get('admin:config') as string).SiteConfig.SiteName
-    ).toBe('LunaTV');
+    ).toBe('MoonTV');
   });
 });

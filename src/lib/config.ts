@@ -65,7 +65,7 @@ async function initConfig() {
     // 立即同步設置預設配置，確保 getConfig() 在非同步操作完成前不會回傳 undefined
     cachedConfig = {
       SiteConfig: {
-        SiteName: process.env.SITE_NAME || 'LunaTV',
+        SiteName: process.env.SITE_NAME || 'MoonTV',
         Announcement:
           process.env.ANNOUNCEMENT ||
           '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
@@ -177,7 +177,7 @@ async function initConfig() {
           }
           adminConfig = {
             SiteConfig: {
-              SiteName: process.env.SITE_NAME || 'LunaTV',
+              SiteName: process.env.SITE_NAME || 'MoonTV',
               Announcement:
                 process.env.ANNOUNCEMENT ||
                 '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
@@ -217,7 +217,7 @@ async function initConfig() {
     // 本地存储直接使用文件配置
     cachedConfig = {
       SiteConfig: {
-        SiteName: process.env.SITE_NAME || 'LunaTV',
+        SiteName: process.env.SITE_NAME || 'MoonTV',
         Announcement:
           process.env.ANNOUNCEMENT ||
           '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
@@ -277,7 +277,7 @@ export async function resetConfig() {
   }
   const adminConfig = {
     SiteConfig: {
-      SiteName: process.env.SITE_NAME || 'LunaTV',
+      SiteName: process.env.SITE_NAME || 'MoonTV',
       Announcement:
         process.env.ANNOUNCEMENT ||
         '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
