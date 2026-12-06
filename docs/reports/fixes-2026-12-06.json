@@ -1,0 +1,275 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "task": "MoonTV：修正 F1、F2、R4 並補上審查指出的測試缺口",
+    "agent": "claude-code@mac-mini (Orca worker task_810b8eff7026)",
+    "model": "claude-opus-5-5",
+    "scope": "write",
+    "done_means": "F1/F2/R4 修好，對應測試拿掉 skip 後通過；R1 的兩個突變會被抓到；.next 已忽略；test:ci 和 build 通過；沒有 push",
+    "finished_at": "2026-12-06T12:55:00+08:00",
+    "report_md": "fixes-2026-12-06.md"
+  },
+  "summary": "在 Bruno-Yu/test-5-fixes（bf4ad71）修好 F1（searchhistory 繞過認證）、F2（集數加倍）、R4（auth/me 不驗簽章），另外兩個一行修正是 F3 和 F4；補上 R1 的兩個測試缺口和 R5；test:ci、build、pages:build 都通過。F5 和 F6 沒修。",
+  "questions": [
+    {
+      "question": "1. F1 與其他受保護的 route",
+      "answer": "已改成整段路徑比對；用檔案系統列出每個非公開 API route 測試 401",
+      "finding_ids": ["F1"]
+    },
+    {
+      "question": "2. F2",
+      "answer": "已修，原本 skip 的測試現在通過",
+      "finding_ids": ["F2"]
+    },
+    {
+      "question": "3. R4",
+      "answer": "已修，auth-routes.test.ts 已改寫",
+      "finding_ids": ["R4"]
+    },
+    {
+      "question": "4. R1 逃過的突變",
+      "answer": "兩個都補上測試，突變後會失敗",
+      "finding_ids": ["R1"]
+    },
+    {
+      "question": "5. R5",
+      "answer": "jest 忽略 .next",
+      "finding_ids": ["R5"]
+    },
+    {
+      "question": "6. F3–F6 處理情況",
+      "answer": "F3、F4 是安全的一行修正，已修；F5、F6 沒修",
+      "finding_ids": ["F3", "F4", "F5", "F6"]
+    },
+    {
+      "question": "7. test:ci 和 build",
+      "answer": "都通過，另外 pages:build 也通過",
+      "finding_ids": ["G1"]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "title": "已修：/api/searchhistory 繞過認證",
+      "detail": "middleware 改成整段路徑比對；用檔案系統列出所有非公開 API route，逐一測試沒有 cookie 和偽造 cookie 都回 401。",
+      "severity": "medium",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/middleware.ts",
+          "excerpt": "return pathname === base || pathname.startsWith(base + '/');"
+        },
+        {
+          "type": "command",
+          "ref": "換回舊版 middleware 跑 npx jest src/__tests__/middleware",
+          "excerpt": "10 failed（舊版）／49 passed（新版）"
+        }
+      ],
+      "recommendation": "push 後在 preview 驗證：未登入呼叫 /api/searchhistory 回 401；第 2 頁以後的集數正確",
+      "reversible": true,
+      "needs_owner": true
+    },
+    {
+      "id": "F2",
+      "title": "已修：第 2 頁以後選集加倍",
+      "detail": "每一頁都改用 toSearchResult()。",
+      "severity": "medium",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/downstream.ts",
+          "excerpt": "return pageData.list.map((item: ApiSearchItem) => toSearchResult(item, apiSite));"
+        },
+        {
+          "type": "command",
+          "ref": "npx jest downstream.parse",
+          "excerpt": "28 passed（原本 skip 的測試現在通過）"
+        }
+      ],
+      "recommendation": "push 後在 preview 驗證：未登入呼叫 /api/searchhistory 回 401；第 2 頁以後的集數正確",
+      "reversible": true,
+      "needs_owner": true
+    },
+    {
+      "id": "R4",
+      "title": "已修：/api/auth/me 信任沒簽章的 cookie（可列舉角色）",
+      "detail": "和 middleware 共用 verifySignature；auth-routes.test.ts 改成要求正確簽章，並新增偽造 cookie 的測試。",
+      "severity": "medium",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/app/api/auth/me/route.ts",
+          "excerpt": "!(await verifySignature(username, authInfo.signature, password || ''))"
+        },
+        {
+          "type": "command",
+          "ref": "換回舊版 route 跑 npx jest auth-routes",
+          "excerpt": "2 failed（舊版）／18 passed（新版）"
+        }
+      ],
+      "recommendation": "push 後在 preview 驗證：未登入呼叫 /api/searchhistory 回 401；第 2 頁以後的集數正確",
+      "reversible": true,
+      "needs_owner": true
+    },
+    {
+      "id": "F3",
+      "title": "已修（一行）：register 的 cookie 加上 HttpOnly 和 Secure",
+      "detail": "和 /api/login 用相同的 cookie 選項；前端沒有讀這個 cookie。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/app/api/register/route.ts"
+        },
+        {
+          "type": "command",
+          "ref": "npx jest auth-routes（原本 skip 的測試現在通過）"
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "title": "已修（一行）：D1 搜尋紀錄用 id 當第二排序",
+      "detail": "兩個查詢都改成 ORDER BY created_at DESC, id DESC。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/d1.db.ts"
+        },
+        {
+          "type": "command",
+          "ref": "npx jest storage.contract（原本 skip 的測試現在通過）"
+        }
+      ]
+    },
+    {
+      "id": "R1",
+      "title": "2 個逃過的突變現在會被抓到",
+      "detail": "image-helper 補上 0.3 被拒、0.4 被接受的測試；config 的 DOCKER_ENV 改用另一份磁碟 config.json 驗證。突變 <0.0、<0.5、if(false) 都會讓測試失敗。",
+      "severity": "info",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "command",
+          "ref": "sed 突變後跑 npx jest image-helper／config",
+          "excerpt": "1 failed"
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "title": "jest 忽略 .next，testTimeout 設為 30 秒",
+      "detail": "有 .next 時不再出現 Haste 警告；冷快取時 3 個 suite 的 loadApp 超過 5 秒，已用 --no-cache 驗證會通過。",
+      "severity": "info",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "command",
+          "ref": "npx jest --ci --coverage --no-cache",
+          "excerpt": "317 passed, 1 skipped"
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "title": "沒修：titleSimilarity 遇到重複字",
+      "detail": "要改演算法，不是一行能改完的事；skip 的測試還在。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/__tests__/image-helper.test.ts"
+        }
+      ],
+      "recommendation": "之後另開 change 處理"
+    },
+    {
+      "id": "F6",
+      "title": "沒修：Redis 用明文存密碼",
+      "detail": "要做雜湊加上遷移舊資料；正式版用 D1，目前不受影響。",
+      "severity": "low",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "file",
+          "ref": "src/lib/redis.db.ts:140-150"
+        }
+      ],
+      "recommendation": "改回 Redis 之前先修"
+    },
+    {
+      "id": "G1",
+      "title": "pnpm test:ci、build、pages:build 全部通過",
+      "detail": "317 passed／1 skipped；statements 93.2%、branches 87.3%、lines 95.05%。",
+      "severity": "info",
+      "status": "verified",
+      "confidence": "high",
+      "evidence": [
+        {
+          "type": "command",
+          "ref": "pnpm test:ci && pnpm build && pnpm pages:build",
+          "excerpt": "EXIT=0 ×3"
+        }
+      ]
+    }
+  ],
+  "unverified": [
+    {
+      "what": "真正的 Cloudflare preview 和 GitHub Actions",
+      "why": "規定不能 push；只在本機跑過 pages:build 和 workerd 相容的建置"
+    }
+  ],
+  "decisions": [
+    {
+      "question": "要怎麼 push 這 5 層分支？",
+      "options": [
+        "依序 push test-1 到 test-5，各開一個 stacked PR",
+        "把 test-5-fixes 獨立出來，先開 PR 上線修正"
+      ],
+      "recommended": 0,
+      "why": "修正依賴前幾層的測試和 CI；分層送審最符合 dev-quality 規則"
+    }
+  ],
+  "changes_made": [
+    {
+      "path": "src/middleware.ts, src/lib/auth.ts, src/app/api/auth/me/route.ts, src/app/api/register/route.ts, src/lib/downstream.ts, src/lib/d1.db.ts",
+      "what": "F1、F2、R4、F3、F4 的修正（bf4ad71）",
+      "rollback": "git revert bf4ad71"
+    },
+    {
+      "path": "src/**/__tests__/*, jest.config.js, openspec/changes/fix-auth-and-search-bugs/",
+      "what": "測試、jest 設定、Spectra change（bf4ad71）",
+      "rollback": "git revert bf4ad71"
+    },
+    {
+      "path": "docs/reports/fixes-2026-12-06.{md,json}",
+      "what": "這份報告",
+      "rollback": "git revert 報告的 commit"
+    }
+  ],
+  "sources": [
+    "/Users/bruno-admin/.orca/bots/mini-eve/reports/moontv-test-review.json",
+    "docs/reports/test-baseline-2026-12-06.md"
+  ],
+  "self_check": {
+    "all_questions_answered": true,
+    "no_secrets_printed": true,
+    "scope_respected": true
+  }
+}
