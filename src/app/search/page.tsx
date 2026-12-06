@@ -20,6 +20,7 @@ import {
 import { SearchResult } from '@/lib/types';
 
 import PageLayout from '@/components/PageLayout';
+import { EmptyState, LoadingPanel } from '@/components/StatePanel';
 import VideoCard from '@/components/VideoCard';
 
 import { normalizeSearchQuery } from './zh-converter';
@@ -172,12 +173,7 @@ function SearchPageClient() {
         </header>
 
         {isLoading ? (
-          <div className='flex min-h-64 flex-col items-center justify-center border border-cinema-line bg-cinema-surface'>
-            <div className='h-8 w-8 animate-spin border-2 border-cinema-line border-t-cinema-accent' />
-            <p className='mt-5 font-mono text-xs uppercase tracking-widest text-cinema-muted'>
-              正在搜尋所有可用來源…
-            </p>
-          </div>
+          <LoadingPanel label='正在搜尋所有可用來源…' />
         ) : hasSearched ? (
           <section>
             <div className='mb-7 flex flex-col gap-5 border-b border-cinema-line pb-5 lg:flex-row lg:items-end lg:justify-between'>
@@ -238,15 +234,12 @@ function SearchPageClient() {
             )}
 
             {pagination.totalItems === 0 ? (
-              <div className='border border-dashed border-cinema-line px-6 py-20 text-center'>
-                <Search className='mx-auto h-7 w-7 text-cinema-accent' />
-                <h3 className='mt-5 font-display text-4xl font-bold'>
-                  沒有找到「{query}」
-                </h3>
-                <p className='mx-auto mt-3 max-w-xl text-sm leading-7 text-cinema-muted'>
-                  請檢查片名、改用較短的關鍵字，或嘗試繁簡體名稱。搜尋結果只會顯示來源實際回傳的作品。
-                </p>
-              </div>
+              <EmptyState
+                eyebrow='No matching titles'
+                icon={<Search className='h-7 w-7' />}
+                title={`沒有找到「${query}」`}
+                description='請檢查片名、改用較短的關鍵字，或嘗試繁簡體名稱。搜尋結果只會顯示來源實際回傳的作品。'
+              />
             ) : (
               <>
                 <div className='grid grid-cols-3 gap-x-3 gap-y-12 sm:grid-cols-4 sm:gap-x-6 lg:grid-cols-6 xl:grid-cols-7'>

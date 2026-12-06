@@ -26,7 +26,7 @@
 
 ## 7. Layer 7 - Login and states
 
-- [ ] 7.1 Apply the Marquee login, loading, error, search-empty, and favorites-empty surfaces with truthful copy and accessible recovery actions; verify component/page tests, `pnpm test:ci`, and `pnpm pages:build`.
+- [x] 7.1 Apply the Marquee login, loading, error, search-empty, and favorites-empty surfaces with truthful copy and accessible recovery actions; verify component/page tests, `pnpm test:ci`, and `pnpm pages:build`.
 
 ## 8. Delivery evidence
 
