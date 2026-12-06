@@ -35,7 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
   return {
     title: config.SiteConfig.SiteName,
-    description: '影视聚合',
+    description: '影視聚合',
     manifest: '/manifest.json',
     icons: {
       icon: '/favicon.ico',

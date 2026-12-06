@@ -247,7 +247,7 @@ function PlayPageClient() {
   useEffect(() => {
     const fetchDetailAsync = async () => {
       if (!currentSource && !currentId && !videoTitle) {
-        setError('缺少必要参数');
+        setError('缺少必要參數');
         setLoading(false);
         return;
       }
@@ -260,7 +260,7 @@ function PlayPageClient() {
 
         const searchResults = await handleSearchSources(videoTitle);
         if (searchResults.length == 0) {
-          setError('未找到匹配结果');
+          setError('未找到匹配結果');
           setLoading(false);
           return;
         }
@@ -280,7 +280,7 @@ function PlayPageClient() {
       const fetchDetail = async () => {
         try {
           setLoadingStage('fetching');
-          setLoadingMessage('🎬 正在获取视频详情...');
+          setLoadingMessage('🎬 正在取得影片詳情...');
 
           const detailData = await fetchVideoDetail({
             source: currentSource,
@@ -308,7 +308,7 @@ function PlayPageClient() {
           }
 
           setLoadingStage('ready');
-          setLoadingMessage('✨ 准备就绪，即将开始播放...');
+          setLoadingMessage('✨ 準備就緒，即將開始播放...');
 
           // 短暂延迟让用户看到完成状态
           setTimeout(() => {
@@ -316,7 +316,7 @@ function PlayPageClient() {
           }, 1000);
         } catch (err) {
           console.error('获取视频详情失败:', err);
-          setError(err instanceof Error ? err.message : '获取视频详情失败');
+          setError(err instanceof Error ? err.message : '取得影片詳情失敗');
           setLoading(false);
         }
       };
@@ -404,7 +404,7 @@ function PlayPageClient() {
         `/api/search?q=${encodeURIComponent(query.trim())}`
       );
       if (!response.ok) {
-        throw new Error('搜索失败');
+        throw new Error('搜尋失敗');
       }
       const data = await response.json();
 
@@ -450,7 +450,7 @@ function PlayPageClient() {
       setAvailableSources(processedResults);
       return processedResults;
     } catch (err) {
-      setSourceSearchError(err instanceof Error ? err.message : '搜索失败');
+      setSourceSearchError(err instanceof Error ? err.message : '搜尋失敗');
       setAvailableSources([]);
       return [];
     } finally {
@@ -522,7 +522,7 @@ function PlayPageClient() {
       setDetail(newDetail);
       setCurrentEpisodeIndex(targetIndex);
     } catch (err) {
-      setError(err instanceof Error ? err.message : '换源失败');
+      setError(err instanceof Error ? err.message : '換源失敗');
     }
   };
 
@@ -804,12 +804,12 @@ function PlayPageClient() {
       currentEpisodeIndex >= detail.episodes.length ||
       currentEpisodeIndex < 0
     ) {
-      setError(`选集索引无效，当前共 ${totalEpisodes} 集`);
+      setError(`選集索引無效，目前共 ${totalEpisodes} 集`);
       return;
     }
 
     if (!videoUrl) {
-      setError('视频地址无效');
+      setError('影片地址無效');
       return;
     }
     console.log(videoUrl);
@@ -944,9 +944,9 @@ function PlayPageClient() {
         },
         settings: [
           {
-            html: blockAdEnabled ? '关闭去广告' : '开启去广告',
+            html: blockAdEnabled ? '關閉去廣告' : '開啟去廣告',
             icon: '<text x="50%" y="50%" font-size="20" font-weight="bold" text-anchor="middle" dominant-baseline="middle" fill="#ffffff">AD</text>',
-            tooltip: blockAdEnabled ? '当前开启' : '当前关闭',
+            tooltip: blockAdEnabled ? '目前開啟' : '目前關閉',
             onClick() {
               const newVal = !blockAdEnabled;
               try {
@@ -966,7 +966,7 @@ function PlayPageClient() {
               } catch (_) {
                 // ignore
               }
-              return newVal ? '当前开启' : '当前关闭';
+              return newVal ? '目前開啟' : '目前關閉';
             },
           },
         ],
@@ -1026,7 +1026,7 @@ function PlayPageClient() {
         if (artPlayerRef.current.currentTime > 0) {
           return;
         }
-        setError('视频播放失败');
+        setError('影片播放失敗');
       });
 
       // 监听视频播放结束事件，自动播放下一集
@@ -1060,7 +1060,7 @@ function PlayPageClient() {
       }
     } catch (err) {
       console.error('创建播放器失败:', err);
-      setError('播放器初始化失败');
+      setError('播放器初始化失敗');
     }
   }, [Artplayer, Hls, videoUrl, loading, blockAdEnabled]);
 
@@ -1083,7 +1083,7 @@ function PlayPageClient() {
               Preparing screening
             </p>
             <h1 className='mt-2 font-display text-4xl font-black'>
-              {loadingMessage}
+              <Zh>{loadingMessage}</Zh>
             </h1>
             <div className='mx-auto mt-7 h-1 max-w-sm bg-cinema-line'>
               <div
@@ -1116,7 +1116,7 @@ function PlayPageClient() {
             <h1 className='mt-2 font-display text-4xl font-black'>
               暫時無法播放
             </h1>
-            <p className='mt-4 text-sm leading-7 text-cinema-muted'>{error}</p>
+            <p className='mt-4 text-sm leading-7 text-cinema-muted'><Zh>{error}</Zh></p>
             <div className='mt-8 grid gap-3 sm:grid-cols-2'>
               <button
                 onClick={() =>

@@ -120,7 +120,7 @@ export default function VideoCard({
         const fav = await isFavorited(actualSource, actualId);
         setFavorited(fav);
       } catch (err) {
-        throw new Error('检查收藏状态失败');
+        throw new Error('檢查收藏狀態失敗');
       }
     };
     fetchFavoriteStatus();
@@ -144,7 +144,7 @@ export default function VideoCard({
         });
         setFavorited(newState);
       } catch (err) {
-        throw new Error('切换收藏状态失败');
+        throw new Error('切換收藏狀態失敗');
       }
     },
     [
@@ -171,7 +171,7 @@ export default function VideoCard({
         setIsDeleting(true);
         onDelete?.();
       } catch (err) {
-        throw new Error('删除播放记录失败');
+        throw new Error('刪除播放記錄失敗');
       }
     },
     [from, actualSource, actualId, onDelete]
@@ -278,7 +278,7 @@ export default function VideoCard({
                       e as unknown as React.MouseEvent<HTMLDivElement>
                     )
                   }
-                  title='标记为已看'
+                  title='標記為已看'
                   className='p-1.5 rounded-full transition-all duration-300 transform hover:scale-110 hover:bg-white/30'
                 >
                   <CheckCircle size={20} className='text-white' />

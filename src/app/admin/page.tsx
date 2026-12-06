@@ -4,11 +4,17 @@ import { useEffect, useState } from 'react';
 
 import { AdminConfig } from '@/lib/admin.types';
 import { db } from '@/lib/db';
+import { loadZhConverter, toDisplayZh } from '@/lib/zh-display';
 
 export default function AdminPage() {
   const [config, setConfig] = useState<AdminConfig | null>(null);
   const [hasChanges, setHasChanges] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    // Preload so server error messages in alerts can be shown in Traditional.
+    loadZhConverter();
+  }, []);
 
   useEffect(() => {
     const loadConfig = async () => {
@@ -21,7 +27,7 @@ export default function AdminPage() {
             SiteConfig: {
               SiteName: 'MoonTV',
               Announcement:
-                '本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。',
+                '本網站僅提供影視資訊搜尋服務，所有內容均來自第三方網站。',
               SearchDownstreamMaxPage: 5,
               SiteInterfaceCacheTime: 7200,
               SearchResultDefaultAggregate: true,
@@ -50,21 +56,21 @@ export default function AdminPage() {
       window.location.reload();
     } catch (err) {
       console.error('Failed to save admin config:', err);
-      alert('保存失败：' + (err instanceof Error ? err.message : '未知错误'));
+      alert('儲存失敗：' + (err instanceof Error ? toDisplayZh(err.message) : '未知錯誤'));
     } finally {
       setLoading(false);
     }
   };
 
   const handleReset = async () => {
-    if (!config || !confirm('确定要恢复默认配置吗？')) return;
+    if (!config || !confirm('確定要恢復預設配置嗎？')) return;
     setLoading(true);
     try {
       const defaultConfig: AdminConfig = {
         SiteConfig: {
           SiteName: 'MoonTV',
           Announcement:
-            '本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。',
+            '本網站僅提供影視資訊搜尋服務，所有內容均來自第三方網站。',
           SearchDownstreamMaxPage: 5,
           SiteInterfaceCacheTime: 7200,
           SearchResultDefaultAggregate: true,
@@ -82,7 +88,7 @@ export default function AdminPage() {
       window.location.reload();
     } catch (err) {
       console.error('Failed to reset config:', err);
-      alert('重置失败：' + (err instanceof Error ? err.message : '未知错误'));
+      alert('重置失敗：' + (err instanceof Error ? toDisplayZh(err.message) : '未知錯誤'));
     } finally {
       setLoading(false);
     }
