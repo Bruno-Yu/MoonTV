@@ -11,10 +11,10 @@
 
 ## 3. API integration tests (branch `Bruno-Yu/test-3-api`)
 
-- [ ] 3.1 Public routes: search, search/one, search/resources, detail, image-proxy, douban, server-config. Verify: `pnpm test api`.
-- [ ] 3.2 Auth routes: login, logout, register, auth/me. Verify: `pnpm test api`.
-- [ ] 3.3 User data and admin routes: favorites, playrecords, searchhistory, migrate, d1-health, admin/*. Verify: `pnpm test api`.
-- [ ] 3.4 Raise coverage threshold to the reached level (floor). Verify: `pnpm test:ci`.
+- [x] 3.1 Public routes: search, search/one, search/resources, detail, image-proxy, douban, server-config. Verify: `pnpm test api`.
+- [x] 3.2 Auth routes: login, logout, register, auth/me. Verify: `pnpm test api`.
+- [x] 3.3 User data and admin routes: favorites, playrecords, searchhistory, migrate, d1-health, admin/*. Verify: `pnpm test api`.
+- [x] 3.4 Raise coverage threshold to the reached level (floor). Verify: `pnpm test:ci`.
 
 ## 4. CI (branch `Bruno-Yu/test-4-ci`)
 

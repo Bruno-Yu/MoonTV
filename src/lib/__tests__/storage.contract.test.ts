@@ -203,6 +203,39 @@ describe('D1Storage specifics', () => {
     expect(await noDb.getSearchHistory('a')).toEqual([]);
   });
 
+  it('swallows query errors and returns safe defaults (pages keep working)', async () => {
+    await s.getAllUsers(); // schema created
+    const broken = {
+      ...d1,
+      prepare: () => {
+        throw new Error('D1_ERROR');
+      },
+      batch: async () => {
+        throw new Error('D1_ERROR');
+      },
+    };
+    mockGetRequestContext.mockReturnValue({ env: { moontv_db: broken } });
+
+    await expect(s.setPlayRecord('a', 'k', record(1))).resolves.toBeUndefined();
+    await expect(s.deletePlayRecord('a', 'k')).resolves.toBeUndefined();
+    await expect(s.setFavorite('a', 'k', fav(1))).resolves.toBeUndefined();
+    await expect(s.deleteFavorite('a', 'k')).resolves.toBeUndefined();
+    await expect(s.addSearchHistory('a', 'x')).resolves.toBeUndefined();
+    await expect(s.deleteSearchHistory('a')).resolves.toBeUndefined();
+    await expect(s.deleteSearchHistory('a', 'x')).resolves.toBeUndefined();
+    await expect(s.registerUser('a', 'b')).resolves.toBeUndefined();
+    await expect(s.setAdminConfig({} as any)).resolves.toBeUndefined();
+    expect(await s.getPlayRecord('a', 'k')).toBeNull();
+    expect(await s.getAllPlayRecords('a')).toEqual({});
+    expect(await s.getFavorite('a', 'k')).toBeNull();
+    expect(await s.getAllFavorites('a')).toEqual({});
+    expect(await s.getSearchHistory('a')).toEqual([]);
+    expect(await s.verifyUser('a', 'b')).toBe(false);
+    expect(await s.checkUserExist('a')).toBe(false);
+    expect(await s.getAllUsers()).toEqual([]);
+    expect(await s.getAdminConfig()).toBeNull();
+  });
+
   it('degrades to empty results when getRequestContext throws (local dev)', async () => {
     mockGetRequestContext.mockImplementation(() => {
       throw new Error('not on Cloudflare');
