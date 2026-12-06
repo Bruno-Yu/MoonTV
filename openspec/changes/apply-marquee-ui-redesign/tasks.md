@@ -22,7 +22,7 @@
 
 ## 6. Layer 6 - Detail and player
 
-- [ ] 6.1 Preserve player behavior and redesign only the outer composition: arrange the existing player, episode/source panel, and real optional detail metadata without changing Artplayer/HLS/resume/source callbacks; verify regression tests, `pnpm test:ci`, and `pnpm pages:build`.
+- [x] 6.1 Preserve player behavior and redesign only the outer composition: arrange the existing player, episode/source panel, and real optional detail metadata without changing Artplayer/HLS/resume/source callbacks; verify regression tests, `pnpm test:ci`, and `pnpm pages:build`.
 
 ## 7. Layer 7 - Login and states
 
