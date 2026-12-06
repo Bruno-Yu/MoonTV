@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiFetch } from '@/lib/api-token';
 import {
@@ -39,6 +39,22 @@ function LibraryClient() {
   const searchParams = useSearchParams();
   const current = (key: string) => searchParams.get(key) ?? DEFAULTS[key] ?? '';
   const query = ROWS.map((r) => `${r.key}=${encodeURIComponent(current(r.key))}`).join('&');
+
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  // 手機上每列篩選可以左右滑；選中的選項如果在畫面外，自動捲到看得見的位置。
+  useEffect(() => {
+    filterRef.current
+      ?.querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]')
+      .forEach((btn) => {
+        const row = btn.parentElement;
+        if (!row) return;
+        const left = btn.offsetLeft - row.offsetLeft;
+        if (left < row.scrollLeft || left + btn.offsetWidth > row.scrollLeft + row.clientWidth) {
+          row.scrollLeft = left - (row.clientWidth - btn.offsetWidth) / 2;
+        }
+      });
+  }, [query]);
 
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -106,7 +122,7 @@ function LibraryClient() {
           片庫
         </h1>
 
-        <div className='mt-8 space-y-3 border-y border-cinema-line py-5' role='group' aria-label='片庫篩選'>
+        <div className='mt-8 space-y-3 border-y border-cinema-line py-5' ref={filterRef} role='group' aria-label='片庫篩選'>
           {ROWS.map((row) => (
             <div key={row.key} className='flex items-center gap-3'>
               <span className='w-10 shrink-0 font-mono text-[11px] text-cinema-muted'>
