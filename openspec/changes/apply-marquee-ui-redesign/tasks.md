@@ -14,7 +14,7 @@
 
 ## 4. Layer 4 - Home
 
-- [ ] 4.1 Bind every Marquee element to real storage or API data on the home surface: a real play record drives the hero/progress, favorites and Douban drive rails/ratings, and absent data produces no invented content; satisfy "Real data drives visual content" with component/helper tests, `pnpm test:ci`, and `pnpm pages:build`.
+- [x] 4.1 Bind every Marquee element to real storage or API data on the home surface: a real play record drives the hero/progress, favorites and Douban drive rails/ratings, and absent data produces no invented content; satisfy "Real data drives visual content" with component/helper tests, `pnpm test:ci`, and `pnpm pages:build`.
 
 ## 5. Layer 5 - Search
 
