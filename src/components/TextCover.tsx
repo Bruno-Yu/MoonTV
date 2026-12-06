@@ -3,6 +3,8 @@
 import Image from 'next/image';
 import { useEffect, useMemo, useState } from 'react';
 
+import { Zh } from '@/lib/zh-display';
+
 interface TextCoverProps {
   title: string;
   year?: string;
@@ -55,7 +57,7 @@ export function TextCover({
         MoonTV selection
       </span>
       <span className='my-auto max-h-[72%] break-words text-center text-xl font-black leading-tight tracking-tight [writing-mode:vertical-rl] sm:text-2xl'>
-        {title || '未命名影片'}
+        {title ? <Zh>{title}</Zh> : '未命名影片'}
       </span>
       {(year || type) && (
         <span className='font-mono text-[9px] tracking-wide text-cinema-muted'>

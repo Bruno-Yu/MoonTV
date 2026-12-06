@@ -27,6 +27,7 @@ import {
   fetchVideoDetail,
 } from '@/lib/fetchVideoDetail.client';
 import { SearchResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
@@ -1149,7 +1150,7 @@ function PlayPageClient() {
               Now screening
             </p>
             <h1 className='mt-1 font-display text-4xl font-black tracking-tight sm:text-6xl'>
-              {videoTitle || '未命名影片'}
+              {videoTitle ? <Zh>{videoTitle}</Zh> : '未命名影片'}
             </h1>
             {totalEpisodes > 1 && (
               <p className='mt-2 font-mono text-xs uppercase tracking-widest text-cinema-muted'>
@@ -1221,7 +1222,7 @@ function PlayPageClient() {
           </div>
           <div className='min-w-0'>
             <h2 className='flex items-center font-display text-4xl font-black tracking-tight sm:text-6xl'>
-              {videoTitle || '未命名影片'}
+              {videoTitle ? <Zh>{videoTitle}</Zh> : '未命名影片'}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -1237,7 +1238,7 @@ function PlayPageClient() {
             <div className='mt-5 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-cinema-muted'>
               {detail?.class && (
                 <span className='border border-cinema-accent px-2 py-1 text-cinema-accent'>
-                  {detail.class}
+                  <Zh>{detail.class}</Zh>
                 </span>
               )}
               {(detail?.year || videoYear) && (
@@ -1247,12 +1248,12 @@ function PlayPageClient() {
               )}
               {detail?.source_name && (
                 <span className='border border-cinema-line px-2 py-1'>
-                  {detail.source_name}
+                  <Zh>{detail.source_name}</Zh>
                 </span>
               )}
               {detail?.type_name && (
                 <span className='border border-cinema-line px-2 py-1'>
-                  {detail.type_name}
+                  <Zh>{detail.type_name}</Zh>
                 </span>
               )}
             </div>
@@ -1261,7 +1262,7 @@ function PlayPageClient() {
                 className='mt-7 max-w-4xl whitespace-pre-line text-sm leading-7 text-cinema-muted sm:text-base'
                 style={{ whiteSpace: 'pre-line' }}
               >
-                {detail.desc}
+                <Zh>{detail.desc}</Zh>
               </div>
             )}
           </div>

@@ -32,6 +32,8 @@ const customJestConfig = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^~/(.*)$': '<rootDir>/public/$1',
     '^.+\\.(svg)$': '<rootDir>/src/__mocks__/svg.tsx',
+    // Jest 27 ignores package "exports"; point at the CommonJS build.
+    '^opencc-js/cn2t$': '<rootDir>/node_modules/opencc-js/dist/umd/cn2t.js',
   },
 
   // Coverage targets the logic a UI redesign must not break: server/shared

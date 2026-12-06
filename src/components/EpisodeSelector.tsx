@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 
 import { SearchResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import { PosterArtwork } from '@/components/TextCover';
 
@@ -235,11 +236,11 @@ const EpisodeSelector: React.FC<EpisodeSelectorProps> = ({
                       </span>
                       <span className='min-w-0 self-center'>
                         <span className='block truncate text-sm font-semibold text-cinema-text'>
-                          {source.title}
+                          <Zh>{source.title}</Zh>
                         </span>
                         <span className='mt-1 flex flex-wrap gap-1 font-mono text-[9px] uppercase tracking-wider text-cinema-muted'>
                           {source.source_name && (
-                            <span>{source.source_name}</span>
+                            <span><Zh>{source.source_name}</Zh></span>
                           )}
                           {source.episodes.length > 1 && (
                             <span>· {source.episodes.length} 集</span>

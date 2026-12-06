@@ -18,6 +18,7 @@ import {
   resultCategory,
 } from '@/lib/search-view';
 import { SearchResult } from '@/lib/types';
+import { Zh } from '@/lib/zh-display';
 
 import PageLayout from '@/components/PageLayout';
 import { EmptyState, LoadingPanel } from '@/components/StatePanel';
@@ -287,7 +288,7 @@ function SearchPageClient() {
                             />
                             {typedItem.source_name && (
                               <span className='mt-2 inline-block border border-cinema-line px-1.5 py-0.5 font-mono text-[8px] uppercase text-cinema-muted'>
-                                {typedItem.source_name}
+                                <Zh>{typedItem.source_name}</Zh>
                               </span>
                             )}
                           </div>
