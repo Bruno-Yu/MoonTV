@@ -9,6 +9,7 @@ const createJestConfig = nextJest({
 // Add any custom config to be passed to Jest
 const customJestConfig = {
   // Add more setup options before each test is run
+  setupFiles: ['<rootDir>/jest.polyfills.js'],
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
 
   // if using TypeScript with a baseUrl set to the root directory then you need the below for alias' to work
@@ -24,6 +25,23 @@ const customJestConfig = {
     '^~/(.*)$': '<rootDir>/public/$1',
     '^.+\\.(svg)$': '<rootDir>/src/__mocks__/svg.tsx',
   },
+
+  // Coverage targets the logic a UI redesign must not break: server/shared
+  // libraries, API routes and the auth middleware. React pages/components are
+  // intentionally excluded (they are being replaced).
+  collectCoverageFrom: [
+    'src/lib/**/*.ts',
+    'src/app/api/**/*.ts',
+    'src/middleware.ts',
+    'src/app/search/zh-converter.ts',
+    '!src/lib/runtime.ts', // generated from config.json
+    '!src/lib/types.ts', // type declarations only
+    '!src/lib/admin.types.ts', // type declarations only
+    '!src/lib/tv-bridge.ts', // Android TV WebView bridge (UI layer)
+    '!src/lib/cron.ts', // node-cron bootstrap, Docker/Node only
+    '!src/**/__tests__/**',
+  ],
+  coverageReporters: ['text', 'text-summary', 'json-summary', 'lcov'],
 };
 
 // createJestConfig is exported this way to ensure that next/jest can load the Next.js config which is async
