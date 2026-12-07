@@ -16,13 +16,20 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // MoonTV URL：gradle.properties 的 MOONTV_URL，或建置時 -PMOONTV_URL=... 覆蓋
-        val moontvUrl = (project.findProperty("MOONTV_URL") as String?)
-            ?: "https://moontv.vercel.app"
-        buildConfigField("String", "MOONTV_URL", "\"$moontvUrl\"")
+        // 正式站（Cloudflare Pages，前面有 Cloudflare Access）。release 一律用這個。
+        buildConfigField("String", "MOONTV_URL", "\"https://moontv-52s.pages.dev\"")
     }
 
     buildTypes {
+        debug {
+            // 只有 debug 可以改網址，給區網測試用：
+            //   ./gradlew assembleDebug -PMOONTV_DEBUG_URL=http://192.168.x.x:3000
+            val debugUrl = (project.findProperty("MOONTV_DEBUG_URL") as String?)
+                ?.trim()?.takeIf { it.isNotEmpty() }
+            if (debugUrl != null) {
+                buildConfigField("String", "MOONTV_URL", "\"$debugUrl\"")
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(

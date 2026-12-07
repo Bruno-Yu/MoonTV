@@ -112,11 +112,27 @@ adb install app-release.apk
 export JAVA_HOME=/Volumes/M2/android-sdk/jdk/jdk-17.0.21.1+2/Contents/Home
 export ANDROID_HOME=/Volumes/M2/android-sdk
 export GRADLE_USER_HOME=/Volumes/M2/android-sdk/gradle-home
-./gradlew testDebugUnitTest assembleDebug -PMOONTV_URL=http://192.168.68.104:3000
+./gradlew testDebugUnitTest assembleDebug assembleRelease
 # 輸出: app/build/outputs/apk/debug/app-debug.apk
+#       app/build/outputs/apk/release/app-release-unsigned.apk（要簽章才能安裝）
 ```
 
-`-PMOONTV_URL` 決定 App 開哪個網站；沒給就用 `gradle.properties` 的值。
+- 網址：預設是正式站 `https://moontv-52s.pages.dev`（`app/build.gradle.kts` 的 BuildConfig `MOONTV_URL`），release 一律用它。
+- 區網測試只限 debug：`./gradlew assembleDebug -PMOONTV_DEBUG_URL=http://192.168.x.x:3000`。
+- 還沒有正式的 release 金鑰。測試時可以用 debug 金鑰簽 release：
+  `$ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks $ANDROID_USER_HOME/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --out app-release-debugsigned.apk app/build/outputs/apk/release/app-release-unsigned.apk`
+
+### Cloudflare Access 登入
+
+正式站前面有 Cloudflare Access。第一次開 App 時，WebView 會顯示 Access 登入頁（`*.cloudflareaccess.com`），登入後才會進到 MoonTV 自己的登入。
+- 所有 http(s) 導向都留在 WebView 裡（`bridge/NavigationPolicy.kt`），不會跳出外部瀏覽器。
+- Cookie 會存下來（`CookieManager`，第三方 cookie 也開著；App 暫停時會 `flush()`），下次開 App 不用再登入；Access 的 session 過期後才要重新登入。
+- User-Agent 保留系統預設，後面加 `MoonTV-AndroidTV/1.0 (Android TV)`。
+- 用 Google 帳號登入時，Google 會擋 WebView（`disallowed_useragent`），請改用 Access 的 email 驗證碼（One-time PIN）。
+
+### 網路安全設定
+
+`res/xml/network_security_config.xml` 對 `moontv-52s.pages.dev` 和 `cloudflareaccess.com`（含子網域）禁止明文 http。其他主機仍允許 http：影片來源的 CDN 很多、常換，也常用 http 提供 HLS，沒辦法事先列出來。原生播放器只拿到串流網址，不會帶 cookie。
 
 
 
@@ -164,10 +180,7 @@ adb logcat | grep "MoonTV"
 
 ### 修改 MoonTV 網址
 
-```kotlin
-// MainActivity.kt
-loadUrl("https://your-moontv-url.com?tv=1")
-```
+改 `app/build.gradle.kts` 的 `MOONTV_URL`；debug 也可以在建置時用 `-PMOONTV_DEBUG_URL=...` 覆蓋（見上方「建置」）。
 
 ### 修改 User Agent
 

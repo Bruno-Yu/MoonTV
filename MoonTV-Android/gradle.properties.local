@@ -1,11 +1,7 @@
-# MoonTV Android 應用配置
+# MoonTV Android 應用配置（參考用；Gradle 不會自動讀這個檔）
 
-# MoonTV Web 應用 URL（開發/生產環境）
-# 使用反斜杠轉義引號
-MOONTV_URL=https://moontv.vercel.app
+# 正式站網址寫在 app/build.gradle.kts：https://moontv-52s.pages.dev
+# release 一律用正式站。
 
-# 本地開發環境（取消註釋以使用本地網址）
-# MOONTV_URL=http://192.168.1.100:3000
-
-# 其他配置（可選）
-# ENABLE_DEV_MODE=true
+# 區網測試（只限 debug）：建置時加參數
+#   ./gradlew assembleDebug -PMOONTV_DEBUG_URL=http://192.168.1.100:3000
