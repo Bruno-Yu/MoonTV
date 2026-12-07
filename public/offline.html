@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0A0A0C" />
+    <title>目前離線 · MoonTV</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #0a0a0c;
+        color: #f4f1ea;
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC',
+          'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 480px;
+        border: 1px solid #2a2a30;
+        background: #121216;
+        padding: 48px 32px;
+        text-align: center;
+      }
+      .eyebrow {
+        margin: 0;
+        font-family: ui-monospace, Menlo, monospace;
+        font-size: 10px;
+        letter-spacing: 0.24em;
+        text-transform: uppercase;
+        color: #ffb23f;
+      }
+      h1 {
+        margin: 12px 0 0;
+        font-size: 32px;
+        font-weight: 900;
+      }
+      p {
+        margin: 16px 0 0;
+        font-size: 14px;
+        line-height: 1.8;
+        color: #9a968c;
+      }
+      button {
+        margin-top: 32px;
+        border: 0;
+        background: #ffb23f;
+        color: #000;
+        padding: 12px 24px;
+        font-family: ui-monospace, Menlo, monospace;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        cursor: pointer;
+      }
+      button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Offline</p>
+      <h1>目前沒有網路連線</h1>
+      <p>
+        MoonTV 需要連上網路才能搜尋和播放影片。請確認 Wi-Fi
+        或行動網路後再試一次。
+      </p>
+      <button type="button" onclick="location.reload()">重新連線</button>
+    </main>
+  </body>
+</html>

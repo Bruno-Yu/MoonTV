@@ -7,6 +7,7 @@ import 'sweetalert2/dist/sweetalert2.min.css';
 
 import { getConfig } from '@/lib/config';
 
+import ServiceWorkerRegister from '../components/ServiceWorkerRegister';
 import { SiteProvider } from '../components/SiteProvider';
 import { ThemeProvider } from '../components/ThemeProvider';
 
@@ -41,6 +42,13 @@ export async function generateMetadata(): Promise<Metadata> {
       icon: '/favicon.ico',
       apple: '/icons/apple-touch-icon.png',
     },
+    // iOS / iPadOS: open the Home Screen app full screen (no Safari UI).
+    appleWebApp: {
+      capable: true,
+      title: config.SiteConfig.SiteName,
+      statusBarStyle: 'black',
+    },
+    other: { 'mobile-web-app-capable': 'yes' },
   };
 }
 
@@ -66,6 +74,7 @@ export default function RootLayout({
             {children}
           </ThemeProvider>
         </SiteProvider>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

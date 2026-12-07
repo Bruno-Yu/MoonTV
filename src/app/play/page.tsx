@@ -9,6 +9,7 @@ import {
   Heart,
   LoaderCircle,
   PanelRightClose,
+  PictureInPicture2,
 } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -26,8 +27,18 @@ import {
   type VideoDetail,
   fetchVideoDetail,
 } from '@/lib/fetchVideoDetail.client';
+import { HLS_PLAYBACK_CONFIG } from '@/lib/hls-config';
+import {
+  bindMediaSession,
+  isPictureInPictureSupported,
+  updatePositionState,
+} from '@/lib/media-session';
+import {
+  preloadEpisodeStart,
+  shouldPreloadNextEpisode,
+} from '@/lib/next-episode-preload';
 import { SearchResult } from '@/lib/types';
-import { Zh } from '@/lib/zh-display';
+import { useZhDisplay, Zh } from '@/lib/zh-display';
 
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
@@ -133,6 +144,13 @@ function PlayPageClient() {
   const artPlayerRef = useRef<any>(null);
   const artRef = useRef<HTMLDivElement | null>(null);
 
+  // 子母畫面：只在瀏覽器支援時顯示按鈕
+  const [pipSupported, setPipSupported] = useState(false);
+
+  // 下一集預載：記住已預載的網址，換集或離開時中止
+  const preloadedUrlRef = useRef<string | null>(null);
+  const preloadAbortRef = useRef<AbortController | null>(null);
+
   // -----------------------------------------------------------------------------
   // 工具函数（Utils）
   // -----------------------------------------------------------------------------
@@ -229,6 +247,96 @@ function PlayPageClient() {
   useEffect(() => {
     updateVideoUrl(detail, currentEpisodeIndex);
   }, [detail, currentEpisodeIndex]);
+
+  // 换集 / 换源 / 离开页面时，中止尚未完成的下一集预载
+  useEffect(() => {
+    return () => {
+      preloadAbortRef.current?.abort();
+      preloadAbortRef.current = null;
+    };
+  }, [detail, currentEpisodeIndex]);
+
+  // 锁屏 / 通知栏的媒体控制（Media Session），文字转成繁体显示
+  const zh = useZhDisplay();
+  const sessionTitle = zh(videoTitle);
+  const sessionSourceName = zh(detail?.source_name || '');
+  useEffect(() => {
+    if (!detail || typeof navigator === 'undefined') return;
+    const ms = navigator.mediaSession;
+    const hasPrev = currentEpisodeIndex > 0;
+    const hasNext = currentEpisodeIndex < detail.episodes.length - 1;
+    return bindMediaSession(
+      ms,
+      {
+        title: sessionTitle,
+        episodeIndex: currentEpisodeIndex,
+        totalEpisodes: detail.episodes.length,
+        poster: videoCover,
+        sourceName: sessionSourceName,
+      },
+      {
+        play: () => artPlayerRef.current?.play(),
+        pause: () => artPlayerRef.current?.pause(),
+        seekBy: (delta) => {
+          const p = artPlayerRef.current;
+          if (p) p.currentTime = Math.max(0, (p.currentTime || 0) + delta);
+        },
+        seekTo: (t) => {
+          if (artPlayerRef.current) artPlayerRef.current.currentTime = t;
+        },
+        previousEpisode: hasPrev ? () => handlePreviousEpisode() : null,
+        nextEpisode: hasNext ? () => handleNextEpisode() : null,
+      }
+    );
+  }, [
+    detail,
+    currentEpisodeIndex,
+    sessionTitle,
+    sessionSourceName,
+    videoCover,
+  ]);
+
+  const syncMediaSessionPosition = () => {
+    const p = artPlayerRef.current;
+    if (!p || typeof navigator === 'undefined') return;
+    updatePositionState(navigator.mediaSession, {
+      duration: p.duration,
+      position: p.currentTime,
+      playbackRate: p.playbackRate,
+    });
+  };
+
+  // 接近片尾时预载下一集的播放列表与前几个分片
+  const maybePreloadNextEpisode = () => {
+    const p = artPlayerRef.current;
+    const d = detailRef.current;
+    if (!p || !d) return;
+    const nextUrl = d.episodes[currentEpisodeIndexRef.current + 1];
+    const conn = (navigator as any).connection;
+    if (
+      !shouldPreloadNextEpisode({
+        currentTime: p.currentTime,
+        duration: p.duration,
+        hasNextEpisode: Boolean(nextUrl),
+        alreadyPreloaded: preloadedUrlRef.current === nextUrl,
+        saveData: Boolean(conn?.saveData),
+      })
+    ) {
+      return;
+    }
+    preloadedUrlRef.current = nextUrl;
+    preloadAbortRef.current?.abort();
+    const controller = new AbortController();
+    preloadAbortRef.current = controller;
+    preloadEpisodeStart(nextUrl, { signal: controller.signal }).then((r) =>
+      console.log('已预载下一集:', r)
+    );
+  };
+
+  const togglePictureInPicture = () => {
+    const p = artPlayerRef.current;
+    if (p) p.pip = !p.pip;
+  };
 
   // 确保初始状态与URL参数同步
   useEffect(() => {
@@ -858,7 +966,7 @@ function PlayPageClient() {
         isLive: false,
         muted: false,
         autoplay: true,
-        pip: true,
+        pip: isPictureInPictureSupported(document),
         autoSize: false,
         autoMini: false,
         screenshot: false,
@@ -898,12 +1006,9 @@ function PlayPageClient() {
             const hls = new Hls({
               debug: false, // 关闭日志
               enableWorker: true, // WebWorker 解码，降低主线程压力
-              lowLatencyMode: true, // 开启低延迟 LL-HLS
 
-              /* 缓冲/内存相关 */
-              maxBufferLength: 30, // 前向缓冲最大 30s，过大容易导致高延迟
-              backBufferLength: 30, // 仅保留 30s 已播放内容，避免内存占用
-              maxBufferSize: 60 * 1000 * 1000, // 约 60MB，超出后触发清理
+              /* 缓冲/内存相关：数值与理由见 src/lib/hls-config.ts */
+              ...HLS_PLAYBACK_CONFIG,
 
               /* 自定义loader */
               loader: blockAdEnabled
@@ -987,7 +1092,23 @@ function PlayPageClient() {
       // 监听播放器事件
       artPlayerRef.current.on('ready', () => {
         setError(null);
+        setPipSupported(
+          isPictureInPictureSupported(document, artPlayerRef.current?.video)
+        );
       });
+
+      artPlayerRef.current.on('video:play', () => {
+        if (navigator.mediaSession)
+          navigator.mediaSession.playbackState = 'playing';
+      });
+      artPlayerRef.current.on('video:pause', () => {
+        if (navigator.mediaSession)
+          navigator.mediaSession.playbackState = 'paused';
+        syncMediaSessionPosition();
+      });
+      artPlayerRef.current.on('video:loadedmetadata', syncMediaSessionPosition);
+      artPlayerRef.current.on('video:seeked', syncMediaSessionPosition);
+      artPlayerRef.current.on('video:ratechange', syncMediaSessionPosition);
 
       artPlayerRef.current.on('video:volumechange', () => {
         lastVolumeRef.current = artPlayerRef.current.volume;
@@ -1041,6 +1162,7 @@ function PlayPageClient() {
       });
 
       artPlayerRef.current.on('video:timeupdate', () => {
+        maybePreloadNextEpisode();
         const now = Date.now();
         if (now - lastSaveTimeRef.current > 5000) {
           saveCurrentPlayProgress();
@@ -1116,7 +1238,9 @@ function PlayPageClient() {
             <h1 className='mt-2 font-display text-4xl font-black'>
               暫時無法播放
             </h1>
-            <p className='mt-4 text-sm leading-7 text-cinema-muted'><Zh>{error}</Zh></p>
+            <p className='mt-4 text-sm leading-7 text-cinema-muted'>
+              <Zh>{error}</Zh>
+            </p>
             <div className='mt-8 grid gap-3 sm:grid-cols-2'>
               <button
                 onClick={() =>
@@ -1158,12 +1282,24 @@ function PlayPageClient() {
               </p>
             )}
           </div>
-          <div className='hidden lg:block'>
+          <div className='flex items-center gap-2'>
+            {pipSupported && (
+              <button
+                type='button'
+                onClick={togglePictureInPicture}
+                className='flex items-center gap-2 border border-cinema-line px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-cinema-muted transition hover:border-cinema-accent hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+                title='子母畫面'
+                aria-label='子母畫面'
+              >
+                <PictureInPicture2 className='h-4 w-4' />
+                <span className='hidden sm:inline'>子母畫面</span>
+              </button>
+            )}
             <button
               onClick={() =>
                 setIsEpisodeSelectorCollapsed(!isEpisodeSelectorCollapsed)
               }
-              className='flex items-center gap-2 border border-cinema-line px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-cinema-muted transition hover:border-cinema-accent hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent'
+              className='hidden items-center gap-2 border border-cinema-line px-4 py-2 font-mono text-[10px] uppercase tracking-widest text-cinema-muted transition hover:border-cinema-accent hover:text-cinema-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-cinema-accent lg:flex'
               title={
                 isEpisodeSelectorCollapsed ? '顯示選集面板' : '隱藏選集面板'
               }

@@ -159,6 +159,9 @@ describe('public paths', () => {
     '/api/logout',
     '/manifest.json',
     '/icons/icon-192.png',
+    // The service worker and its offline page are fetched before login.
+    '/sw.js?v=abc',
+    '/offline.html',
   ])('%s needs no login', async (path) => {
     expect(passed(await load(env)(request(path)))).toBe(true);
   });

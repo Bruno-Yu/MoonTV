@@ -1,5 +1,17 @@
+// One version per build. The service worker is registered as
+// /sw.js?v=<version>, so every deploy installs a fresh worker and drops the
+// previous build's cache. Stored in process.env so every config load in this
+// build (and its child processes) sees the same value.
+if (!process.env.NEXT_PUBLIC_APP_VERSION) {
+  const commit = (process.env.CF_PAGES_COMMIT_SHA || 'local').slice(0, 7);
+  process.env.NEXT_PUBLIC_APP_VERSION = `${commit}-${Date.now().toString(36)}`;
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: process.env.NEXT_PUBLIC_APP_VERSION,
+  },
   output: 'standalone',
   eslint: {
     dirs: ['src'],
