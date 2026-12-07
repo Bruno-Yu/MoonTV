@@ -3,8 +3,8 @@
 // Safari (AirPlay instead) and the Android TV WebView never pay for it.
 import {
   buildCastMedia,
-  CAST_SDK_URL,
   canUseCastSdk,
+  CAST_SDK_URL,
   contentTypeFor,
   DEFAULT_RECEIVER_APP_ID,
   initCastContext,
