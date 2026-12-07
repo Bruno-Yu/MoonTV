@@ -16,11 +16,20 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // 添加 MoonTV URL 配置（可通過 gradle.properties 設置）
-        buildConfigField("String", "MOONTV_URL", "\"https://moontv.vercel.app\"")
+        // 正式站（Cloudflare Pages，前面有 Cloudflare Access）。release 一律用這個。
+        buildConfigField("String", "MOONTV_URL", "\"https://moontv-52s.pages.dev\"")
     }
 
     buildTypes {
+        debug {
+            // 只有 debug 可以改網址，給區網測試用：
+            //   ./gradlew assembleDebug -PMOONTV_DEBUG_URL=http://192.168.x.x:3000
+            val debugUrl = (project.findProperty("MOONTV_DEBUG_URL") as String?)
+                ?.trim()?.takeIf { it.isNotEmpty() }
+            if (debugUrl != null) {
+                buildConfigField("String", "MOONTV_URL", "\"$debugUrl\"")
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
@@ -52,6 +61,12 @@ dependencies {
     
     // Gson
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Native player (Media3 1.4.x is the last line that builds with compileSdk 34)
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
     
     // Testing
     testImplementation("junit:junit:4.13.2")

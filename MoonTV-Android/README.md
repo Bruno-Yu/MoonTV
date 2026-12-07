@@ -93,7 +93,48 @@ adb install app-release.apk
 ./gradlew installDebug
 ```
 
-## 🔗 WebView Bridge API
+## 🎬 原生播放器（Media3 / ExoPlayer）
+
+瀏覽仍在 WebView；按下播放後，網頁的播放頁（`src/app/play/page.tsx`）偵測到
+`window.AndroidTV.playNative` 存在，就把串流交給 `player/PlayerActivity`。
+一般瀏覽器與舊版 APK 沒有這個方法，照舊用網頁播放器。
+
+- 傳給原生的資料：`src/lib/tv-native-player.ts` 的 `NativePlayPayload`（片名、集數、各集網址、海報、續播秒數、source/id）。不含 cookie 或 token。
+- 只有 `MOONTV_URL` 同一個網站（scheme＋host＋port）的頁面能呼叫 `playNative`（`bridge/OriginCheck.kt`）。
+- 進度回寫：播放中每 10 秒、暫停、換集、離開時，原生端呼叫 `window.__moontvNativeProgress(json)`，網頁用原本的 `savePlayRecord` 存觀看紀錄。
+- 遙控器：←/→ 快退／快進 10 秒（長按加速到 30、60 秒），OK 暫停／播放，↑/↓ 叫出控制列（上一集／下一集），返回鍵先收起控制列、再按一次回到網頁。
+- 來源失敗：顯示錯誤與「返回並換其他來源」「重試」；回到網頁後，播放頁顯示錯誤面板，可在「播放來源」換源或改用網頁播放器。
+- 已知差異：網頁播放器的「去廣告」（移除 `#EXT-X-DISCONTINUITY`）沒有在原生端實作。
+
+### 建置（不需 Android Studio）
+
+```bash
+export JAVA_HOME=/Volumes/M2/android-sdk/jdk/jdk-17.0.21.1+2/Contents/Home
+export ANDROID_HOME=/Volumes/M2/android-sdk
+export GRADLE_USER_HOME=/Volumes/M2/android-sdk/gradle-home
+./gradlew testDebugUnitTest assembleDebug assembleRelease
+# 輸出: app/build/outputs/apk/debug/app-debug.apk
+#       app/build/outputs/apk/release/app-release-unsigned.apk（要簽章才能安裝）
+```
+
+- 網址：預設是正式站 `https://moontv-52s.pages.dev`（`app/build.gradle.kts` 的 BuildConfig `MOONTV_URL`），release 一律用它。
+- 區網測試只限 debug：`./gradlew assembleDebug -PMOONTV_DEBUG_URL=http://192.168.x.x:3000`。
+- 還沒有正式的 release 金鑰。測試時可以用 debug 金鑰簽 release：
+  `$ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks $ANDROID_USER_HOME/debug.keystore --ks-pass pass:android --ks-key-alias androiddebugkey --out app-release-debugsigned.apk app/build/outputs/apk/release/app-release-unsigned.apk`
+
+### Cloudflare Access 登入
+
+正式站前面有 Cloudflare Access。第一次開 App 時，WebView 會顯示 Access 登入頁（`*.cloudflareaccess.com`），登入後才會進到 MoonTV 自己的登入。
+- 所有 http(s) 導向都留在 WebView 裡（`bridge/NavigationPolicy.kt`），不會跳出外部瀏覽器。
+- Cookie 會存下來（`CookieManager`，第三方 cookie 也開著；App 暫停時會 `flush()`），下次開 App 不用再登入；Access 的 session 過期後才要重新登入。
+- User-Agent 保留系統預設，後面加 `MoonTV-AndroidTV/1.0 (Android TV)`。
+- 用 Google 帳號登入時，Google 會擋 WebView（`disallowed_useragent`），請改用 Access 的 email 驗證碼（One-time PIN）。
+
+### 網路安全設定
+
+`res/xml/network_security_config.xml` 對 `moontv-52s.pages.dev` 和 `cloudflareaccess.com`（含子網域）禁止明文 http。其他主機仍允許 http：影片來源的 CDN 很多、常換，也常用 http 提供 HLS，沒辦法事先列出來。原生播放器只拿到串流網址，不會帶 cookie。
+
+
 
 ### JavaScript 調用 Kotlin
 
@@ -139,10 +180,7 @@ adb logcat | grep "MoonTV"
 
 ### 修改 MoonTV 網址
 
-```kotlin
-// MainActivity.kt
-loadUrl("https://your-moontv-url.com?tv=1")
-```
+改 `app/build.gradle.kts` 的 `MOONTV_URL`；debug 也可以在建置時用 `-PMOONTV_DEBUG_URL=...` 覆蓋（見上方「建置」）。
 
 ### 修改 User Agent
 

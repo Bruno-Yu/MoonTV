@@ -1,5 +1,7 @@
 # MoonTV URL 配置快速指南
 
+> ⚠️ 本文已過時。現在的做法：網址是 `app/build.gradle.kts` 的 BuildConfig `MOONTV_URL`，預設正式站 `https://moontv-52s.pages.dev`，release 一律用它；只有 debug 能用 `-PMOONTV_DEBUG_URL=http://...` 覆蓋。下面的 `MOONTV_URL` 屬性和 `gradle.properties.local` 已經不會生效。詳見 README 的「建置」。
+
 > 快速更改 Android App 載入的 MoonTV 網址
 
 ---

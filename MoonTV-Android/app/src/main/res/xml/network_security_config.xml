@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Why cleartext is still allowed by default:
+  The native player (ExoPlayer) streams straight from the video sources in
+  config.json. Their CDN hosts vary per source and change often, and many of
+  them serve HLS over plain http, so they cannot be listed here in advance.
+  The native player only receives stream URLs, never cookies or tokens, so no
+  credentials travel over those http connections. A debug build pointed at a
+  LAN dev server (-PMOONTV_DEBUG_URL=http://192.168.x.x:3000) also relies on it.
+
+  The MoonTV site and the Cloudflare Access login, where the login cookies
+  live, are https-only (cleartext forbidden below).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">moontv-52s.pages.dev</domain>
+        <domain includeSubdomains="true">cloudflareaccess.com</domain>
+    </domain-config>
+</network-security-config>
