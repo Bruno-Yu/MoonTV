@@ -40,6 +40,7 @@ import {
 import { SearchResult } from '@/lib/types';
 import { useZhDisplay, Zh } from '@/lib/zh-display';
 
+import CastButton from '@/components/CastButton';
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
 import { PosterArtwork } from '@/components/TextCover';
@@ -1283,6 +1284,23 @@ function PlayPageClient() {
             )}
           </div>
           <div className='flex items-center gap-2'>
+            <CastButton
+              getMedia={() =>
+                videoUrl
+                  ? {
+                      url: videoUrl,
+                      title: sessionTitle || '未命名影片',
+                      subtitle:
+                        totalEpisodes > 1
+                          ? `第 ${currentEpisodeIndex + 1} 集`
+                          : undefined,
+                      poster: videoCover,
+                      currentTime: artPlayerRef.current?.currentTime || 0,
+                    }
+                  : null
+              }
+              onCastStarted={() => artPlayerRef.current?.pause()}
+            />
             {pipSupported && (
               <button
                 type='button'
