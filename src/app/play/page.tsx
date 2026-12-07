@@ -37,6 +37,14 @@ import {
   preloadEpisodeStart,
   shouldPreloadNextEpisode,
 } from '@/lib/next-episode-preload';
+import {
+  type NativeProgress,
+  buildNativePlayPayload,
+  canPlayNative,
+  persistNativeProgress,
+  registerNativeProgressHandler,
+  startNativePlayback,
+} from '@/lib/tv-native-player';
 import { SearchResult } from '@/lib/types';
 import { useZhDisplay, Zh } from '@/lib/zh-display';
 
@@ -151,6 +159,20 @@ function PlayPageClient() {
   // 下一集預載：記住已預載的網址，換集或離開時中止
   const preloadedUrlRef = useRef<string | null>(null);
   const preloadAbortRef = useRef<AbortController | null>(null);
+  // Android TV app: playback is handed to the native player (see
+  // src/lib/tv-native-player.ts). Outside the TV app none of this is used.
+  const [nativeState, setNativeState] = useState<
+    | { kind: 'idle' }
+    | { kind: 'playing' }
+    | { kind: 'returned'; positionSeconds: number }
+    | { kind: 'error'; message: string }
+  >({ kind: 'idle' });
+  // Key (source|id|episode) of the last native launch, so syncing the episode
+  // back from the native player does not launch it again.
+  const nativeLaunchKeyRef = useRef<string | null>(null);
+  const lastNativeProgressRef = useRef<NativeProgress | null>(null);
+  // Set when the user chooses the web player after a native failure.
+  const [useWebPlayer, setUseWebPlayer] = useState(false);
 
   // -----------------------------------------------------------------------------
   // 工具函数（Utils）
@@ -575,7 +597,12 @@ function PlayPageClient() {
   ) => {
     try {
       // 记录当前播放进度（仅在同一集数切换时恢复）
-      const currentPlayTime = artPlayerRef.current?.currentTime || 0;
+      const lastNative = lastNativeProgressRef.current;
+      const currentPlayTime =
+        artPlayerRef.current?.currentTime ||
+        (lastNative && lastNative.episodeIndex === currentEpisodeIndex
+          ? lastNative.positionSeconds
+          : 0);
       console.log('换源前当前播放时间:', currentPlayTime);
 
       // 显示加载状态
@@ -769,6 +796,94 @@ function PlayPageClient() {
   };
 
   // ---------------------------------------------------------------------------
+  // Android TV 原生播放器
+  // ---------------------------------------------------------------------------
+  const nativeKey = (source: string, id: string, index: number) =>
+    `${source}|${id}|${index}`;
+
+  // Open the native player; returns false when it could not be started.
+  const launchNativePlayer = (episodeIndex: number, resumeSeconds: number) => {
+    const d = detailRef.current;
+    if (!d) return false;
+    const payload = buildNativePlayPayload({
+      source: currentSourceRef.current,
+      id: currentIdRef.current,
+      title: videoTitleRef.current,
+      sourceName: d.source_name || '',
+      year: d.year || videoYearRef.current,
+      poster: d.poster || '',
+      episodes: d.episodes,
+      episodeIndex,
+      resumeSeconds,
+      base: window.location.href,
+    });
+    if (!payload) return false;
+    nativeLaunchKeyRef.current = nativeKey(
+      payload.source,
+      payload.id,
+      episodeIndex
+    );
+    if (!startNativePlayback(payload)) return false;
+    setNativeState({ kind: 'playing' });
+    return true;
+  };
+
+  // Progress from the native player: store it as a normal play record and
+  // keep the page's episode in step with what the player is on.
+  useEffect(() => {
+    return registerNativeProgressHandler((progress) => {
+      const d = detailRef.current;
+      const ctx = {
+        source: currentSourceRef.current,
+        id: currentIdRef.current,
+        title: videoTitleRef.current,
+        sourceName: d?.source_name || '',
+        year: d?.year || videoYearRef.current,
+        cover: d?.poster || '',
+        totalEpisodes: d?.episodes.length || 0,
+      };
+      if (progress.source !== ctx.source || progress.id !== ctx.id) return;
+
+      persistNativeProgress(progress, ctx, savePlayRecord).catch((err) =>
+        console.error('保存原生播放进度失败:', err)
+      );
+      lastNativeProgressRef.current = progress;
+
+      if (
+        progress.episodeIndex !== currentEpisodeIndexRef.current &&
+        progress.episodeIndex < ctx.totalEpisodes
+      ) {
+        nativeLaunchKeyRef.current = nativeKey(
+          ctx.source,
+          ctx.id,
+          progress.episodeIndex
+        );
+        setCurrentEpisodeIndex(progress.episodeIndex);
+      }
+      if (progress.reason === 'exit' || progress.reason === 'ended') {
+        setNativeState({
+          kind: 'returned',
+          positionSeconds: progress.positionSeconds,
+        });
+      } else if (progress.reason === 'error') {
+        setNativeState({
+          kind: 'error',
+          message: progress.error || '這個來源無法播放',
+        });
+      }
+    });
+  }, []);
+
+  const resumeNativePlayer = () => {
+    const last = lastNativeProgressRef.current;
+    const idx = currentEpisodeIndexRef.current;
+    const resume = last && last.episodeIndex === idx ? last.positionSeconds : 0;
+    if (!launchNativePlayer(idx, resume)) {
+      setNativeState({ kind: 'error', message: '無法開啟電視播放器' });
+    }
+  };
+
+  // ---------------------------------------------------------------------------
   // 播放记录相关
   // ---------------------------------------------------------------------------
   // 保存播放进度
@@ -922,6 +1037,18 @@ function PlayPageClient() {
       return;
     }
     console.log(videoUrl);
+
+    // Inside the Android TV app, hand the stream to the native player.
+    if (!useWebPlayer && canPlayNative()) {
+      const key = nativeKey(currentSource, currentId, currentEpisodeIndex);
+      if (nativeLaunchKeyRef.current === key) return; // already handed off
+      const resume = resumeTimeRef.current || 0;
+      if (launchNativePlayer(currentEpisodeIndex, resume)) {
+        resumeTimeRef.current = null;
+        return;
+      }
+      // Could not start: fall through to the web player.
+    }
 
     // 检测是否为WebKit浏览器
     const isWebkit =
@@ -1185,7 +1312,7 @@ function PlayPageClient() {
       console.error('创建播放器失败:', err);
       setError('播放器初始化失敗');
     }
-  }, [Artplayer, Hls, videoUrl, loading, blockAdEnabled]);
+  }, [Artplayer, Hls, videoUrl, loading, blockAdEnabled, useWebPlayer]);
 
   // 当组件卸载时清理定时器
   useEffect(() => {
@@ -1339,10 +1466,26 @@ function PlayPageClient() {
               : 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px]'
           }`}
         >
-          <div
-            ref={artRef}
-            className='h-[300px] w-full overflow-hidden border border-cinema-line bg-black sm:h-[460px] lg:h-full'
-          />
+          <div className='relative h-[300px] w-full overflow-hidden border border-cinema-line bg-black sm:h-[460px] lg:h-full'>
+            <div ref={artRef} className='h-full w-full' />
+            {nativeState.kind !== 'idle' && !useWebPlayer && (
+              <NativePlayerPanel
+                state={nativeState}
+                episodeLabel={
+                  totalEpisodes > 1 ? `第 ${currentEpisodeIndex + 1} 集` : ''
+                }
+                onResume={resumeNativePlayer}
+                onUseWebPlayer={() => {
+                  const last = lastNativeProgressRef.current;
+                  if (last && last.episodeIndex === currentEpisodeIndex) {
+                    resumeTimeRef.current = last.positionSeconds;
+                  }
+                  setNativeState({ kind: 'idle' });
+                  setUseWebPlayer(true);
+                }}
+              />
+            )}
+          </div>
           <div
             className={`h-[360px] overflow-hidden lg:h-full ${
               isEpisodeSelectorCollapsed ? 'lg:hidden' : ''
@@ -1423,6 +1566,72 @@ function PlayPageClient() {
         </section>
       </div>
     </PageLayout>
+  );
+}
+
+function formatSeconds(total: number) {
+  const s = Math.max(0, Math.floor(total));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`;
+}
+
+// Shown over the player area while the Android TV native player is in use.
+function NativePlayerPanel({
+  state,
+  episodeLabel,
+  onResume,
+  onUseWebPlayer,
+}: {
+  state:
+    | { kind: 'playing' }
+    | { kind: 'returned'; positionSeconds: number }
+    | { kind: 'error'; message: string };
+  episodeLabel: string;
+  onResume: () => void;
+  onUseWebPlayer: () => void;
+}) {
+  const buttonBase =
+    'px-6 py-3 font-mono text-xs uppercase tracking-widest focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white';
+  return (
+    <div className='absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black/90 px-6 text-center'>
+      {state.kind === 'error' ? (
+        <>
+          <AlertTriangle className='h-9 w-9 text-cinema-accent' />
+          <p className='text-lg font-bold text-cinema-text'>這個來源無法播放</p>
+          <p className='max-w-md text-sm text-cinema-muted'>
+            <Zh>{state.message}</Zh>
+          </p>
+          <p className='text-sm text-cinema-muted'>
+            請在「播放來源」選擇其他來源，或再試一次。
+          </p>
+        </>
+      ) : state.kind === 'returned' ? (
+        <p className='text-lg font-bold text-cinema-text'>
+          {episodeLabel} 看到 {formatSeconds(state.positionSeconds)}
+        </p>
+      ) : (
+        <p className='text-lg font-bold text-cinema-text'>
+          正在電視播放器播放 {episodeLabel}
+        </p>
+      )}
+      <div className='flex flex-wrap justify-center gap-3'>
+        <button
+          autoFocus
+          onClick={onResume}
+          className={`bg-cinema-accent font-bold text-black ${buttonBase}`}
+        >
+          {state.kind === 'error' ? '再試一次' : '繼續播放'}
+        </button>
+        <button
+          onClick={onUseWebPlayer}
+          className={`border border-cinema-line text-cinema-text ${buttonBase}`}
+        >
+          改用網頁播放器
+        </button>
+      </div>
+    </div>
   );
 }
 
