@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Many video sources serve HLS over plain http, and a debug build may point at
+  a LAN dev server (http://192.168.x.x:3000). Cleartext is therefore allowed.
+  No credentials are sent to stream hosts (the native player gets only stream
+  URLs, never cookies).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

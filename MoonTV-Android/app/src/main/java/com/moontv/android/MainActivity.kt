@@ -9,10 +9,19 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import com.moontv.android.BuildConfig
+import com.moontv.android.bridge.PlaybackProgress
+import com.moontv.android.bridge.ProgressBus
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var webAppInterface: WebAppInterface
+
+    // Progress from PlayerActivity → the web page, which saves the play record.
+    private val progressListener: (String) -> Unit = { json ->
+        webView.post {
+            webView.evaluateJavascript(PlaybackProgress.toJavascript(json), null)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,6 +38,8 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         
         setContentView(webView)
+
+        ProgressBus.register(progressListener)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -62,6 +73,17 @@ class MainActivity : AppCompatActivity() {
             
             // WebViewClient
             webViewClient = object : WebViewClient() {
+                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                    super.onPageStarted(view, url, favicon)
+                    webAppInterface.currentPageUrl = url
+                }
+
+                // Also fires for client-side (pushState) navigation in Next.js.
+                override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                    super.doUpdateVisitedHistory(view, url, isReload)
+                    webAppInterface.currentPageUrl = url
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     // 頁面載入完成後初始化 TV Bridge
@@ -106,6 +128,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ProgressBus.unregister(progressListener)
         super.onDestroy()
         webView.destroy()
     }

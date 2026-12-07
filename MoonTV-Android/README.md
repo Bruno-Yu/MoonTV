@@ -93,7 +93,32 @@ adb install app-release.apk
 ./gradlew installDebug
 ```
 
-## 🔗 WebView Bridge API
+## 🎬 原生播放器（Media3 / ExoPlayer）
+
+瀏覽仍在 WebView；按下播放後，網頁的播放頁（`src/app/play/page.tsx`）偵測到
+`window.AndroidTV.playNative` 存在，就把串流交給 `player/PlayerActivity`。
+一般瀏覽器與舊版 APK 沒有這個方法，照舊用網頁播放器。
+
+- 傳給原生的資料：`src/lib/tv-native-player.ts` 的 `NativePlayPayload`（片名、集數、各集網址、海報、續播秒數、source/id）。不含 cookie 或 token。
+- 只有 `MOONTV_URL` 同一個網站（scheme＋host＋port）的頁面能呼叫 `playNative`（`bridge/OriginCheck.kt`）。
+- 進度回寫：播放中每 10 秒、暫停、換集、離開時，原生端呼叫 `window.__moontvNativeProgress(json)`，網頁用原本的 `savePlayRecord` 存觀看紀錄。
+- 遙控器：←/→ 快退／快進 10 秒（長按加速到 30、60 秒），OK 暫停／播放，↑/↓ 叫出控制列（上一集／下一集），返回鍵先收起控制列、再按一次回到網頁。
+- 來源失敗：顯示錯誤與「返回並換其他來源」「重試」；回到網頁後，播放頁顯示錯誤面板，可在「播放來源」換源或改用網頁播放器。
+- 已知差異：網頁播放器的「去廣告」（移除 `#EXT-X-DISCONTINUITY`）沒有在原生端實作。
+
+### 建置（不需 Android Studio）
+
+```bash
+export JAVA_HOME=/Volumes/M2/android-sdk/jdk/jdk-17.0.21.1+2/Contents/Home
+export ANDROID_HOME=/Volumes/M2/android-sdk
+export GRADLE_USER_HOME=/Volumes/M2/android-sdk/gradle-home
+./gradlew testDebugUnitTest assembleDebug -PMOONTV_URL=http://192.168.68.104:3000
+# 輸出: app/build/outputs/apk/debug/app-debug.apk
+```
+
+`-PMOONTV_URL` 決定 App 開哪個網站；沒給就用 `gradle.properties` 的值。
+
+
 
 ### JavaScript 調用 Kotlin
 

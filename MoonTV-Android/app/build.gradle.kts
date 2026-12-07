@@ -16,8 +16,10 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // 添加 MoonTV URL 配置（可通過 gradle.properties 設置）
-        buildConfigField("String", "MOONTV_URL", "\"https://moontv.vercel.app\"")
+        // MoonTV URL：gradle.properties 的 MOONTV_URL，或建置時 -PMOONTV_URL=... 覆蓋
+        val moontvUrl = (project.findProperty("MOONTV_URL") as String?)
+            ?: "https://moontv.vercel.app"
+        buildConfigField("String", "MOONTV_URL", "\"$moontvUrl\"")
     }
 
     buildTypes {
@@ -52,6 +54,12 @@ dependencies {
     
     // Gson
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Native player (Media3 1.4.x is the last line that builds with compileSdk 34)
+    val media3 = "1.4.1"
+    implementation("androidx.media3:media3-exoplayer:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")
+    implementation("androidx.media3:media3-ui:$media3")
     
     // Testing
     testImplementation("junit:junit:4.13.2")

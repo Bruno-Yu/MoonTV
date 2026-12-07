@@ -2,4 +2,11 @@
     <string name="app_name">MoonTV</string>
     <string name="loading">載入中...</string>
     <string name="error_loading">載入失敗</string>
+    <string name="player_hint">← → 快退／快進 10 秒（長按加速）　OK 暫停／播放　↑↓ 選單（上一集／下一集）　返回 離開</string>
+    <string name="player_paused">已暫停</string>
+    <string name="player_playing">播放中</string>
+    <string name="player_error_title">這個來源無法播放</string>
+    <string name="player_error_back">返回並換其他來源</string>
+    <string name="player_error_retry">重試</string>
+    <string name="player_bad_request">無法開啟播放器：影片資料不完整</string>
 </resources>

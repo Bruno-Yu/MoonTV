@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 320x180 TV launcher banner: crescent moon on the left of a dark band. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#FF0B0F14"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#FF22C55E"
+        android:pathData="M168,40 A50,50 0 1,0 205,110 A40,40 0 1,1 168,40 Z" />
+</vector>
