@@ -157,13 +157,16 @@ describe('database mode (Redis)', () => {
     return r;
   }
 
-  it('first start: builds the admin config from config.json and users, owner first, and saves it', async () => {
+  it('first start: builds the admin config from config.json and users, owner first, without writing it', async () => {
     const r = redisWith(undefined, ['alice', owner]);
-    const { getConfig } = load({
+    const { getConfig, ensureConfigLoaded } = load({
       NEXT_PUBLIC_STORAGE_TYPE: 'redis',
       USERNAME: owner,
     });
     await flush();
+    // nothing is read at module load (Workers forbid I/O there)
+    expect(getConfig().UserConfig.Users).toEqual([]);
+    await ensureConfigLoaded();
 
     const cfg = getConfig();
     expect(cfg.UserConfig.Users).toEqual([
@@ -174,7 +177,8 @@ describe('database mode (Redis)', () => {
       fileSources.map((s) => s.key)
     );
     expect(cfg.SourceConfig.every((s) => s.from === 'config')).toBe(true);
-    expect(JSON.parse(r.strings.get('admin:config') as string)).toEqual(cfg);
+    // reading never writes admin_config; only admin saves do
+    expect(r.strings.get('admin:config')).toBeUndefined();
   });
 
   it('existing config: keeps admin edits, adds new file sources, marks unknown sources custom, adds new users', async () => {
@@ -202,11 +206,16 @@ describe('database mode (Redis)', () => {
       },
       ['alice', 'bob']
     );
-    const { getConfig, getAvailableApiSites, getCacheTime } = load({
+    const {
+      getConfig,
+      getAvailableApiSites,
+      getCacheTime,
+      ensureConfigLoaded,
+    } = load({
       NEXT_PUBLIC_STORAGE_TYPE: 'redis',
       USERNAME: owner,
     });
-    await flush();
+    await ensureConfigLoaded();
 
     const cfg = getConfig();
     expect(cfg.SiteConfig.SiteName).toBe('Edited');

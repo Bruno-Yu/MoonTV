@@ -16,7 +16,13 @@ export async function GET(request: NextRequest) {
     const store = getAccountStore();
     const user = store ? await store.getUser(caller.username) : null;
     const recentLogins = store
-      ? await store.listLogins({ username: caller.username, limit: 10 })
+      ? await store.listLogins({
+          username: caller.username,
+          limit: 10,
+          // a deleted account's history must not show up for a new account
+          // that later takes the same name
+          since: user?.createdAt ?? undefined,
+        })
       : [];
     return NextResponse.json(
       {

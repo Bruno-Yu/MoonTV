@@ -23,7 +23,9 @@ describe('parseLibraryFilter', () => {
   });
 
   it('accepts whitelisted Simplified values', () => {
-    expect(p('kind=tv&genre=悬疑&region=韩国&year=2020年代&score=8&sort=T&start=24')).toMatchObject({
+    expect(
+      p('kind=tv&genre=悬疑&region=韩国&year=2020年代&score=8&sort=T&start=24')
+    ).toMatchObject({
       kind: 'tv',
       genre: '悬疑',
       region: '韩国',
@@ -52,7 +54,9 @@ describe('parseLibraryFilter', () => {
 
 describe('buildDoubanFilterUrl', () => {
   it('maps the filter onto the Douban recommend API', () => {
-    const f = p('kind=tv&genre=悬疑&region=韩国&year=2023&score=8&sort=S&start=48')!;
+    const f = p(
+      'kind=tv&genre=悬疑&region=韩国&year=2023&score=8&sort=S&start=48'
+    )!;
     const url = new URL(buildDoubanFilterUrl(f));
     expect(url.origin + url.pathname).toBe(
       'https://m.douban.com/rexxar/api/v2/tv/recommend'
@@ -102,7 +106,14 @@ describe('mapDoubanFilterItems', () => {
         ratingCount: 1434489,
         year: '2023',
       },
-      { id: '2', title: '沒評分的新片', poster: '', rate: '', ratingCount: 0, year: '' },
+      {
+        id: '2',
+        title: '沒評分的新片',
+        poster: '',
+        rate: '',
+        ratingCount: 0,
+        year: '',
+      },
     ]);
   });
 

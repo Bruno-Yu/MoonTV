@@ -14,6 +14,7 @@ import {
   encodeAuthCookie,
   hmacHex,
   request,
+  TEST_SESSION_SECRET,
   userCookie,
 } from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach, withEnv } from '@/test-utils/env';
@@ -28,9 +29,12 @@ afterEach(() => jest.restoreAllMocks());
 
 // A fresh module per load also resets the in-memory rate-limit counters.
 const load = (env: Record<string, string | undefined>) =>
-  withEnv({ API_SECRET: undefined, ...env }, () => {
-    return require('@/middleware').middleware as MW;
-  });
+  withEnv(
+    { API_SECRET: undefined, SESSION_SECRET: TEST_SESSION_SECRET, ...env },
+    () => {
+      return require('@/middleware').middleware as MW;
+    }
+  );
 
 const passed = (res: Response) => res.headers.get('x-middleware-next') === '1';
 
@@ -93,16 +97,25 @@ describe('localstorage mode', () => {
 describe('database mode', () => {
   const env = { NEXT_PUBLIC_STORAGE_TYPE: 'redis', PASSWORD: 'site-secret' };
 
-  it('accepts a username signed with PASSWORD', async () => {
-    const cookie = await userCookie('alice', 'site-secret');
+  it('accepts a session signed with the session secret', async () => {
+    const cookie = await userCookie('alice');
     expect(passed(await load(env)(request('/api/favorites', { cookie })))).toBe(
       true
     );
   });
 
+  // F1 (review 2026-12-08): the key used to be PASSWORD, so any friend could
+  // brute-force the owner's password offline from their own cookie.
+  it('rejects a session signed with the owner PASSWORD', async () => {
+    const cookie = await userCookie('boss', 'site-secret');
+    expect(
+      (await load(env)(request('/api/favorites', { cookie }))).status
+    ).toBe(401);
+  });
+
   it('rejects a username whose signature belongs to someone else', async () => {
     const real = JSON.parse(
-      decodeURIComponent(await userCookie('alice', 'site-secret'))
+      decodeURIComponent(await userCookie('alice'))
     );
     const forged = encodeAuthCookie({ ...real, username: 'boss' });
     expect(
@@ -124,7 +137,7 @@ describe('database mode', () => {
 
   it('limits admin APIs to 60 requests per minute per IP', async () => {
     const mw = load(env);
-    const cookie = await userCookie('boss', 'site-secret');
+    const cookie = await userCookie('boss');
     const call = (ip: string) =>
       mw(
         request('/api/admin/config', {

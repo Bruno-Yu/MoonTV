@@ -8,7 +8,11 @@
 //  - invites: single use, expiring, revocable, stored hashed
 //  - self-service password change and login history
 import { App, cleanupApp, loadApp } from '@/test-utils/app';
-import { request, userCookie } from '@/test-utils/auth-cookie';
+import {
+  request,
+  TEST_SESSION_SECRET,
+  userCookie,
+} from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
 import { createSqliteD1, SqliteD1 } from '@/test-utils/sqlite-d1';
 
@@ -53,6 +57,19 @@ function authCookie(res: Response): string | null {
 
 let d1: SqliteD1;
 let app: App;
+
+/** Invite status is asked with POST so the token stays out of URLs/logs. */
+async function inviteStatus(token: string): Promise<string> {
+  const res = await app
+    .route('invite')
+    .POST(
+      request('/api/invite', {
+        method: 'POST',
+        body: { action: 'status', token },
+      })
+    );
+  return (await res.json()).status;
+}
 /** cookies issued by /api/login, per user */
 const jar: Record<string, string> = {};
 
@@ -90,7 +107,7 @@ const passes = async (cookie: string) =>
 async function seed() {
   d1 = await createSqliteD1();
   app = await isolate(d1);
-  jar.boss = await userCookie('boss', SECRET);
+  jar.boss = await userCookie('boss', TEST_SESSION_SECRET);
   for (const u of ['ann', 'adam', 'uma', 'ula']) {
     const r = await call('POST', 'admin/user', jar.boss, {
       action: 'add',
@@ -318,9 +335,7 @@ describe('invites', () => {
   it('a friend signs up with it, is logged in, and has separate history', async () => {
     const { body } = await create('boss', { note: 'Mei' });
     const token = tokenOf(body.url);
-    expect(
-      (await call('GET', `invite?token=${token}`, undefined)).body.status
-    ).toBe('active');
+    expect(await inviteStatus(token)).toBe('active');
 
     const r = await redeem(token, 'mei');
     expect(r.status).toBe(200);
@@ -384,18 +399,14 @@ describe('invites', () => {
         "SELECT username FROM users WHERE username IN ('first','second','third')"
       )
     ).toHaveLength(1);
-    expect(
-      (await call('GET', `invite?token=${token}`, undefined)).body.status
-    ).toBe('used');
+    expect(await inviteStatus(token)).toBe('used');
   });
 
   it('expires', async () => {
     const token = tokenOf((await create('boss', { days: 1 })).body.url);
     const now = Date.now();
     jest.spyOn(Date, 'now').mockReturnValue(now + 864e5 + 1);
-    expect(
-      (await call('GET', `invite?token=${token}`, undefined)).body.status
-    ).toBe('expired');
+    expect(await inviteStatus(token)).toBe('expired');
     expect((await redeem(token, 'late')).status).toBe(410);
     expect(userRow('late')).toBeUndefined();
   });
@@ -408,10 +419,7 @@ describe('invites', () => {
     });
     expect(r.status).toBe(200);
     expect((await redeem(tokenOf(c1.body.url), 'nope')).status).toBe(410);
-    expect(
-      (await call('GET', `invite?token=${tokenOf(c1.body.url)}`, undefined))
-        .body.status
-    ).toBe('revoked');
+    expect(await inviteStatus(tokenOf(c1.body.url))).toBe('revoked');
 
     const c2 = await create('boss');
     await redeem(tokenOf(c2.body.url), 'kept');
@@ -441,9 +449,7 @@ describe('invites', () => {
     expect((await redeem(token, 'x')).status).toBe(400);
     expect((await redeem(token, 'okname', 'short')).status).toBe(400);
     expect((await redeem('not-a-token', 'okname')).status).toBe(410);
-    expect(
-      (await call('GET', 'invite?token=nope', undefined)).body.status
-    ).toBe('invalid');
+    expect(await inviteStatus('nope')).toBe('invalid');
     expect((await redeem(token, 'okname')).status).toBe(200);
   });
 
@@ -454,7 +460,7 @@ describe('invites', () => {
         body: { username: 'walkin', password: PW },
       })
     );
-    expect(r.status).toBe(400);
+    expect(r.status).toBe(403); // D1 mode: invites only
   });
 });
 
@@ -573,7 +579,7 @@ describe('login history', () => {
   });
 
   it('records lockouts', async () => {
-    for (let i = 0; i < 6; i++) await login('ula', 'nope', `10.1.0.${i}`);
+    for (let i = 0; i < 6; i++) await login('ula', 'nope', '10.1.0.1');
     const reasons = d1
       .query(
         "SELECT reason FROM login_events WHERE username = 'ula' ORDER BY id"
@@ -586,13 +592,20 @@ describe('login history', () => {
 describe('without D1 (redis mode)', () => {
   it('D1-only account features refuse clearly instead of half-working', async () => {
     app = await loadApp('redis', { USERNAME: 'boss', PASSWORD: SECRET });
-    const boss = await userCookie('boss', SECRET);
+    const boss = await userCookie('boss', TEST_SESSION_SECRET);
     expect(
       (await call('POST', 'admin/invites', boss, { action: 'create' })).status
     ).toBe(400);
     expect((await call('GET', 'admin/invites', boss)).status).toBe(400);
     expect((await call('GET', 'admin/logins', boss)).status).toBe(400);
-    expect((await call('GET', 'invite?token=x', undefined)).status).toBe(400);
+    expect(
+      (
+        await call('POST', 'invite', undefined, {
+          action: 'status',
+          token: 'x',
+        })
+      ).status
+    ).toBe(400);
     expect(
       (await call('POST', 'invite', undefined, { token: 'x' })).status
     ).toBe(400);
@@ -638,12 +651,12 @@ describe('when D1 fails', () => {
       PASSWORD: SECRET,
     });
     app = fresh;
-    const boss = await userCookie('boss', SECRET);
+    const boss = await userCookie('boss', TEST_SESSION_SECRET);
     for (const [m, p, b] of [
       ['GET', 'admin/invites', undefined],
       ['POST', 'admin/invites', { action: 'create' }],
       ['GET', 'admin/logins', undefined],
-      ['GET', 'invite?token=x', undefined],
+      ['POST', 'invite', { action: 'status', token: 'x' }],
       ['GET', 'account', undefined],
     ] as const) {
       const r = await call(m, p, boss, b);

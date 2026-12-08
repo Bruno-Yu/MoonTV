@@ -20,13 +20,16 @@ export function encodeAuthCookie(data: Record<string, unknown>): string {
   return encodeURIComponent(JSON.stringify(data));
 }
 
+/** SESSION_SECRET used by tests (loadApp sets it unless told otherwise). */
+export const TEST_SESSION_SECRET = 'test-session-secret-0123456789abcdef-0123';
+
 /**
  * Session cookie (v2, see lib/session.ts) for a database-mode user, signed
- * with PASSWORD. Built independently of the code under test.
+ * with the session secret. Built independently of the code under test.
  */
 export async function userCookie(
   username: string,
-  secret: string,
+  secret: string = TEST_SESSION_SECRET,
   opts: { sv?: number; iat?: number; exp?: number } = {}
 ): Promise<string> {
   const iat = opts.iat ?? Date.now();

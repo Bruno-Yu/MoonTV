@@ -29,6 +29,18 @@ Two stacked layers (local branches; Bruno decides on shipping):
 - Admin API rate limit raised from 10 to 60 requests/min/IP: the management page makes 3 calls per load and reloads after each action.
 - The old `/admin` site-settings form is replaced; it read and wrote the config from the browser through server-only storage and did not work in D1 mode.
 
+**Layer 3 — `Bruno-Yu/acct-3-hardening`** (stacked on layer 2; fixes the 2026-12-08 cross-vendor security review, F1–F11, and the module-scope config read)
+
+- Sessions are signed with a dedicated secret: `SESSION_SECRET` if set, else a 256-bit secret generated once and stored in D1 `server_secrets` (INSERT OR IGNORE, then read back). Never derived from the owner PASSWORD; never logged or returned.
+- Invite redemption succeeds only when the D1 batch actually flipped `used_at` (meta.changes), so one of two concurrent same-name redemptions wins.
+- Lockout: counted per (username, IP) plus per IP; IP only from CF-Connecting-IP; the window runs from the later of last failure and lock end, so backoff reaches 32/60 min; one atomic UPSERT per key; old unlocked rows pruned.
+- D1 mode: `/api/register` refused, `setAllowRegister` refused.
+- No enumeration: members get one 403 before any lookup; login spends the same PBKDF2 work for unknown users, the owner and legacy hashes; disabled accounts are not rehashed.
+- User-data routes verify the session themselves; admin and password routes re-read D1 (`fresh`); add-user clears its negative cache.
+- Middleware refuses cross-site state-changing API requests (Sec-Fetch-Site / Origin); `/api/admin/reset` is POST-only and owner-only; account operations in D1 mode do not write admin_config from unauthenticated paths.
+- `config.ts` no longer reads storage at module scope (forbidden on Workers): routes call `ensureConfigLoaded()` per request (30 s cache, `fresh` for writers), and loading never writes.
+- Password ≤ 256 and login username ≤ 64 characters; owner name protected case/width-insensitively; logout bumps the session version (owner's lives in schema_meta); invite status via POST body; `Referrer-Policy: no-referrer` on invite pages; login redirect limited to same-site paths; login history filtered from the account's creation time.
+
 ## Migration
 
 Runtime and idempotent (`src/lib/d1.schema.ts`): `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN` only when `PRAGMA table_info` lacks it (a concurrent "duplicate column" is ignored), one-off backfill guarded by `schema_meta`. `schema.sql` describes a fresh database; `migrations/0001_account_security.sql` and `0002_account_management.sql` are the optional manual equivalents. Schema readiness is a per-isolate boolean, not a shared Promise: Workers must not await one request's I/O promise from another request (found on the local wrangler run, where it hung requests).

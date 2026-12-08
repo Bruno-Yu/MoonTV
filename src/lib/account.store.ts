@@ -9,7 +9,14 @@
  */
 
 import { ensureD1 } from './d1.schema';
-import { lockedFor, maxFor, nextFailure, ThrottleRow } from './login-throttle';
+import {
+  BASE_LOCK_MS,
+  lockedFor,
+  MAX_LOCK_MS,
+  maxFor,
+  ThrottleRow,
+  WINDOW_MS,
+} from './login-throttle';
 import { hashPassword, randomToken, sha256Hex } from './password';
 
 export type Role = 'owner' | 'admin' | 'user';
@@ -69,13 +76,15 @@ export interface SessionState {
 }
 
 /**
- * Session state is cached per isolate for a few seconds: one page load fires
- * several API calls, which then cost one D1 read instead of one each. Writes
- * made in this isolate drop the entry at once; another isolate may serve the
- * old state for at most STATE_TTL_MS. Static assets never reach this code
- * (middleware matcher and skip list).
+ * Session state is read from D1 on every protected request (TTL 0). A short
+ * cache looked safe, but in the Pages build every route function and the
+ * middleware hold their own copy of this module, so a ban made through
+ * /api/admin/user could not clear the copy used by /api/playrecords: the
+ * banned user's next requests kept working for up to the TTL (seen on the
+ * local wrangler run). One indexed D1 read per request is cheap at this
+ * scale. Static assets never reach this code (middleware matcher, skip list).
  */
-export const STATE_TTL_MS = 5_000;
+export const STATE_TTL_MS = 0;
 const stateCache = new Map<
   string,
   { at: number; state: SessionState | null }
@@ -83,7 +92,12 @@ const stateCache = new Map<
 
 export function clearSessionStateCache(): void {
   stateCache.clear();
+  ownerCache = null;
 }
+
+// The owner has no users row; their session version lives in schema_meta.
+const OWNER_SV_KEY = 'owner_session_version';
+let ownerCache: { at: number; sv: number } | null = null;
 
 export class D1AccountStore {
   private async db(): Promise<any> {
@@ -119,6 +133,40 @@ export class D1AccountStore {
       : null;
     stateCache.set(username, { at: now, state });
     return state;
+  }
+
+  /** Drop the cached state (e.g. after creating the account). */
+  forget(username: string): void {
+    stateCache.delete(username);
+  }
+
+  async getOwnerSessionVersion(fresh = false): Promise<number> {
+    const now = Date.now();
+    if (!fresh && ownerCache && now - ownerCache.at < STATE_TTL_MS) {
+      return ownerCache.sv;
+    }
+    const db = await this.db();
+    const row = await db
+      .prepare('SELECT meta_value FROM schema_meta WHERE meta_key = ?')
+      .bind(OWNER_SV_KEY)
+      .first();
+    const sv = row ? Number(row.meta_value) || 0 : 0;
+    ownerCache = { at: now, sv };
+    return sv;
+  }
+
+  /** Sign the owner out on every device (server-side logout). */
+  async bumpOwnerSessionVersion(): Promise<void> {
+    const db = await this.db();
+    await db
+      .prepare(
+        `INSERT INTO schema_meta (meta_key, meta_value) VALUES (?, '1')
+         ON CONFLICT(meta_key) DO UPDATE SET
+           meta_value = CAST(CAST(meta_value AS INTEGER) + 1 AS TEXT)`
+      )
+      .bind(OWNER_SV_KEY)
+      .run();
+    ownerCache = null;
   }
 
   private async update(
@@ -201,22 +249,41 @@ export class D1AccountStore {
     return max;
   }
 
+  /**
+   * One atomic UPSERT per key (same rule as nextFailure() in
+   * login-throttle.ts): concurrent failures cannot overwrite each other.
+   */
   async recordFailure(keys: string[], now = Date.now()): Promise<void> {
     const db = await this.db();
+    // ?1 key, ?2 now, ?3 window, ?4 max failures, ?5 base lock, ?6 max lock
+    const n = `CASE WHEN ?2 - MAX(last_failure_at, locked_until) < ?3
+                THEN failures + 1 ELSE 1 END`;
     for (const k of keys) {
-      const next = nextFailure(await this.throttleRow(k), now, maxFor(k));
       await db
         .prepare(
           `INSERT INTO auth_throttle (throttle_key, failures, last_failure_at, locked_until)
-           VALUES (?, ?, ?, ?)
+           VALUES (?1, 1, ?2, CASE WHEN 1 >= ?4 THEN ?2 + ?5 ELSE 0 END)
            ON CONFLICT(throttle_key) DO UPDATE SET
-             failures = excluded.failures,
-             last_failure_at = excluded.last_failure_at,
-             locked_until = excluded.locked_until`
+             failures = ${n},
+             last_failure_at = ?2,
+             locked_until = CASE WHEN ${n} >= ?4
+               THEN ?2 + MIN(?5 * (1 << MIN(${n} - ?4, 20)), ?6)
+               ELSE 0 END`
         )
-        .bind(k, next.failures, next.last_failure_at, next.locked_until)
+        .bind(k, now, WINDOW_MS, maxFor(k), BASE_LOCK_MS, MAX_LOCK_MS)
         .run();
     }
+  }
+
+  /** Drop counters that are unlocked and outside the window. */
+  async pruneThrottle(now = Date.now()): Promise<void> {
+    const db = await this.db();
+    await db
+      .prepare(
+        'DELETE FROM auth_throttle WHERE locked_until < ? AND last_failure_at < ?'
+      )
+      .bind(now, now - WINDOW_MS)
+      .run();
   }
 
   async clearThrottle(key: string): Promise<void> {
@@ -359,8 +426,9 @@ export class D1AccountStore {
     const hash = await hashPassword(password);
     const valid =
       'token_hash = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?';
+    let results: any[];
     try {
-      await db.batch([
+      results = await db.batch([
         db
           .prepare(
             `INSERT INTO users (username, password_hash, created_at, password_changed_at)
@@ -381,12 +449,14 @@ export class D1AccountStore {
       }
       throw err;
     }
-    const r = await db
-      .prepare('SELECT used_by FROM invites WHERE token_hash = ?')
-      .bind(id)
-      .first();
     stateCache.delete(username);
-    return r && r.used_by === username ? 'ok' : 'invalid';
+    // Only the transaction that actually flipped used_at from NULL wins. (The
+    // old check, "used_by = username", let a second concurrent request with
+    // the same name succeed too and get its own session.)
+    const changes = (r: any) => Number(r?.meta?.changes ?? 0);
+    return changes(results?.[0]) === 1 && changes(results?.[1]) === 1
+      ? 'ok'
+      : 'invalid';
   }
 
   // ---- login history ----
@@ -409,21 +479,22 @@ export class D1AccountStore {
   }
 
   async listLogins(
-    opts: { username?: string; limit?: number } = {}
+    opts: { username?: string; limit?: number; since?: number } = {}
   ): Promise<LoginEvent[]> {
     const db = await this.db();
     const limit = Math.min(Math.max(opts.limit ?? 50, 1), 500);
+    const since = opts.since ?? 0;
     const stmt = opts.username
       ? db
           .prepare(
-            'SELECT * FROM login_events WHERE username = ? ORDER BY at DESC, id DESC LIMIT ?'
+            'SELECT * FROM login_events WHERE username = ? AND at >= ? ORDER BY at DESC, id DESC LIMIT ?'
           )
-          .bind(opts.username, limit)
+          .bind(opts.username, since, limit)
       : db
           .prepare(
-            'SELECT * FROM login_events ORDER BY at DESC, id DESC LIMIT ?'
+            'SELECT * FROM login_events WHERE at >= ? ORDER BY at DESC, id DESC LIMIT ?'
           )
-          .bind(limit);
+          .bind(since, limit);
     const { results } = await stmt.all();
     return (results ?? []).map((r: any) => ({
       username: r.username,
@@ -442,6 +513,7 @@ export class D1AccountStore {
       .prepare('DELETE FROM login_events WHERE at < ?')
       .bind(now - LOGIN_HISTORY_MS)
       .run();
+    await this.pruneThrottle(now);
   }
 }
 

@@ -101,6 +101,15 @@ async function legacyHmac(password: string): Promise<Uint8Array> {
   );
 }
 
+/**
+ * Spend the same PBKDF2 work as a real check. Used for unknown usernames and
+ * the owner (whose password is compared with the env var), so login timing
+ * does not reveal which usernames exist.
+ */
+export async function dummyPasswordWork(password: string): Promise<void> {
+  await pbkdf2(password, new Uint8Array(SALT_BYTES), PBKDF2_ITERATIONS);
+}
+
 export async function hashPassword(
   password: string,
   iterations = PBKDF2_ITERATIONS
@@ -121,6 +130,9 @@ export async function verifyPassword(
   if (typeof stored !== 'string') return { ok: false, needsRehash: false };
 
   if (isLegacyHash(stored)) {
+    // Same cost as a PBKDF2 check, so response time does not tell legacy
+    // accounts apart.
+    await dummyPasswordWork(password);
     const ok = constantTimeEqual(
       await legacyHmac(password),
       hexToBytes(stored)

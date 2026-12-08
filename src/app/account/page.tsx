@@ -110,7 +110,7 @@ export default function AccountPage() {
                 className='inline-flex items-center gap-2 border border-cinema-line-strong px-4 py-2.5 font-mono text-xs uppercase tracking-widest text-cinema-muted hover:text-cinema-text'
               >
                 <LogOut className='h-4 w-4' />
-                登出這台裝置
+                登出（所有裝置）
               </button>
             </div>
 

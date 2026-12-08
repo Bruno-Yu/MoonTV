@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { resolveCaller } from '@/lib/account';
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
 import { getStorage } from '@/lib/db';
 import { IStorage } from '@/lib/types';
 
@@ -17,6 +17,7 @@ interface BaseBody {
 }
 
 export async function POST(request: NextRequest) {
+  await ensureConfigLoaded({ fresh: true });
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') {
     return NextResponse.json(
@@ -31,7 +32,7 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as BaseBody & Record<string, any>;
     const { action } = body;
 
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

@@ -28,7 +28,7 @@ async function guard(
       ),
     };
   }
-  const caller = await resolveCaller(request);
+  const caller = await resolveCaller(request, { fresh: true });
   if (!caller) {
     return {
       res: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),

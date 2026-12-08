@@ -1,7 +1,8 @@
 /* eslint-disable no-console */
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
+import { looksLikeOwner } from '@/lib/account-policy';
 import { db } from '@/lib/db';
 import {
   cookieMaxAge,
@@ -25,6 +26,14 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+    // D1 模式：只能用邀请连结建立账号（/api/invite），公开注册永远关闭
+    if (STORAGE_TYPE === 'cloudflare-d1') {
+      return NextResponse.json(
+        { error: '请使用邀请连结建立账号' },
+        { status: 403 }
+      );
+    }
+    await ensureConfigLoaded({ fresh: true });
 
     const config = getConfig();
     // 校验是否开放注册
@@ -41,8 +50,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '密码不能为空' }, { status: 400 });
     }
 
-    // 检查是否和管理员重复
-    if (username === process.env.USERNAME) {
+    // 检查是否和管理员重复（不分大小写、全半形）
+    if (looksLikeOwner(username)) {
       return NextResponse.json({ error: '用户已存在' }, { status: 400 });
     }
 

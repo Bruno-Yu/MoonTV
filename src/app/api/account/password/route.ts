@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { resolveCaller } from '@/lib/account';
 import { getAccountStore } from '@/lib/account.store';
-import { MIN_PASSWORD_LENGTH } from '@/lib/account-policy';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from '@/lib/account-policy';
 import { getClientIp } from '@/lib/client-ip';
 import { db } from '@/lib/db';
 import { ipKey, userKey } from '@/lib/login-throttle';
@@ -23,7 +23,7 @@ export const runtime = 'edge';
 export async function POST(request: NextRequest) {
   try {
     const store = getAccountStore();
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -43,15 +43,22 @@ export async function POST(request: NextRequest) {
       string,
       unknown
     >;
-    if (typeof currentPassword !== 'string' || !currentPassword) {
+    if (
+      typeof currentPassword !== 'string' ||
+      !currentPassword ||
+      currentPassword.length > MAX_PASSWORD_LENGTH
+    ) {
       return NextResponse.json({ error: '请输入目前的密码' }, { status: 400 });
     }
     if (
       typeof newPassword !== 'string' ||
-      newPassword.length < MIN_PASSWORD_LENGTH
+      newPassword.length < MIN_PASSWORD_LENGTH ||
+      newPassword.length > MAX_PASSWORD_LENGTH
     ) {
       return NextResponse.json(
-        { error: `新密码至少 ${MIN_PASSWORD_LENGTH} 个字符` },
+        {
+          error: `新密码需为 ${MIN_PASSWORD_LENGTH}–${MAX_PASSWORD_LENGTH} 个字符`,
+        },
         { status: 400 }
       );
     }
@@ -62,7 +69,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const keys = [userKey(caller.username), ipKey(getClientIp(request))];
+    const ip = getClientIp(request);
+    const keys = [userKey(caller.username, ip), ipKey(ip)];
     const wait = await store.lockedFor(keys);
     if (wait > 0) {
       return NextResponse.json(

@@ -35,6 +35,11 @@ UPDATE users SET
     SELECT CASE WHEN json_extract(u.value, '$.banned') THEN 1 ELSE 0 END
     FROM admin_config, json_each(admin_config.config_json, '$.UserConfig.Users') AS u
     WHERE admin_config.id = 1 AND json_extract(u.value, '$.username') = users.username
-  ), 0);
+  ), 0)
+WHERE NOT EXISTS (
+  -- run the backfill only once, like the app does (it would otherwise undo
+  -- role and ban changes made after the first run)
+  SELECT 1 FROM schema_meta WHERE meta_key = 'users_role_backfill_v1'
+);
 INSERT OR IGNORE INTO schema_meta (meta_key, meta_value)
   VALUES ('users_role_backfill_v1', CAST(strftime('%s','now') AS TEXT) || '000');

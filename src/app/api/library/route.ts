@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getCacheTime } from '@/lib/config';
+import { ensureConfigLoaded, getCacheTime } from '@/lib/config';
 import {
   buildDoubanFilterUrl,
   mapDoubanFilterItems,
@@ -15,6 +15,7 @@ export const runtime = 'edge';
 
 // 片庫篩選：轉發白名單內的條件到豆瓣「選影視」API。
 export async function GET(request: Request) {
+  await ensureConfigLoaded();
   const filter = parseLibraryFilter(new URL(request.url).searchParams);
   if (!filter) {
     return NextResponse.json({ error: 'invalid filter' }, { status: 400 });

@@ -3,10 +3,15 @@
  */
 // Favorites, play records and search history through their API routes, run
 // against both server backends (Redis and Cloudflare D1 on real SQLite).
-// The middleware has already checked the cookie signature by the time these
-// routes run; they read the username from the cookie.
+// The routes verify the session cookie themselves (signature, expiry and, in
+// D1 mode, that the account exists with the same session version) instead
+// of trusting the middleware alone.
 import { App, cleanupApp, loadApp } from '@/test-utils/app';
-import { request, userCookie } from '@/test-utils/auth-cookie';
+import {
+  request,
+  TEST_SESSION_SECRET,
+  userCookie,
+} from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
 
 const mockCtx = jest.fn();
@@ -31,7 +36,7 @@ afterEach(() => {
 const SECRET = 'site-secret';
 
 async function load(storage: 'redis' | 'cloudflare-d1') {
-  return loadApp(
+  const app = await loadApp(
     storage,
     { USERNAME: 'boss', PASSWORD: SECRET },
     {
@@ -40,6 +45,11 @@ async function load(storage: 'redis' | 'cloudflare-d1') {
       },
     }
   );
+  // D1 mode only accepts cookies of existing accounts
+  app.d1?.query(
+    "INSERT INTO users (username, password_hash, created_at) VALUES ('alice', 'x', 1), ('bob', 'x', 1)"
+  );
+  return app;
 }
 
 const rec = (index: number) => ({
@@ -66,8 +76,8 @@ describe.each(['redis', 'cloudflare-d1'] as const)('%s backend', (storage) => {
   let bob: string;
   beforeEach(async () => {
     app = await load(storage);
-    alice = await userCookie('alice', SECRET);
-    bob = await userCookie('bob', SECRET);
+    alice = await userCookie('alice', TEST_SESSION_SECRET);
+    bob = await userCookie('bob', TEST_SESSION_SECRET);
   });
 
   const call = async (
@@ -270,7 +280,7 @@ describe.each(['redis', 'cloudflare-d1'] as const)('%s backend', (storage) => {
 describe('storage failures', () => {
   it('turn into 500 instead of crashing', async () => {
     const app = await load('redis');
-    const cookie = await userCookie('alice', SECRET);
+    const cookie = await userCookie('alice', TEST_SESSION_SECRET);
     const boom = async () => {
       throw new Error('WRONGTYPE');
     };
@@ -305,7 +315,7 @@ describe('storage failures', () => {
 describe('POST /api/migrate (localStorage → D1)', () => {
   it('imports records, favorites and history (newest stays first) and reports counts', async () => {
     const app = await load('cloudflare-d1');
-    const cookie = await userCookie('alice', SECRET);
+    const cookie = await userCookie('alice', TEST_SESSION_SECRET);
     let t = 1_000;
     jest.spyOn(Date, 'now').mockImplementation(() => (t += 1));
 
@@ -333,7 +343,7 @@ describe('POST /api/migrate (localStorage → D1)', () => {
 
   it('is idempotent', async () => {
     const app = await load('cloudflare-d1');
-    const cookie = await userCookie('alice', SECRET);
+    const cookie = await userCookie('alice', TEST_SESSION_SECRET);
     const body = { playRecords: { 'a+1': rec(2) } };
     for (let i = 0; i < 2; i++) {
       await app
@@ -351,7 +361,7 @@ describe('POST /api/migrate (localStorage → D1)', () => {
     expect((await migrate(request('/api/migrate', { body: {} }))).status).toBe(
       401
     );
-    const cookie = await userCookie('alice', SECRET);
+    const cookie = await userCookie('alice', TEST_SESSION_SECRET);
     expect(
       (
         await migrate(

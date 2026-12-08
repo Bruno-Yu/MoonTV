@@ -4,6 +4,7 @@
  * registry, under a given env and storage backend, the way one Edge isolate
  * would see them.
  */
+import { TEST_SESSION_SECRET } from './auth-cookie';
 import { flush, withEnv } from './env';
 import { FakeRedis } from './fake-redis';
 import { createSqliteD1, SqliteD1 } from './sqlite-d1';
@@ -68,7 +69,12 @@ export async function loadApp(
   hooks.beforeLoad?.(app);
 
   const modules = withEnv(
-    { NEXT_PUBLIC_STORAGE_TYPE: storage, API_SECRET: undefined, ...env },
+    {
+      NEXT_PUBLIC_STORAGE_TYPE: storage,
+      API_SECRET: undefined,
+      SESSION_SECRET: TEST_SESSION_SECRET,
+      ...env,
+    },
     () => {
       const routes: Record<string, RouteModule> = {};
       for (const r of ROUTES) routes[r] = require(`@/app/api/${r}/route`);
@@ -79,8 +85,9 @@ export async function loadApp(
       };
     }
   );
-  // config loads the admin config from the database in the background
   await flush();
+  // like the first request of an isolate: load the stored admin config
+  await modules.config.ensureConfigLoaded?.();
 
   return {
     ...app,

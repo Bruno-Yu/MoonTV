@@ -3,11 +3,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { generateApiToken } from '@/lib/auth';
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
 
 export const runtime = 'edge';
 
 export async function GET(request: NextRequest) {
+  await ensureConfigLoaded();
   console.log('server-config called: ', request.url);
 
   const config = getConfig();

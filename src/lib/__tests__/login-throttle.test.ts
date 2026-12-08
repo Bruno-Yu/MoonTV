@@ -18,7 +18,7 @@ function fail(times: number, max: number, start = T, gap = 1000) {
 }
 
 it('allows 5 failures per username and 20 per IP before locking', () => {
-  expect(maxFor(userKey('fay'))).toBe(5);
+  expect(maxFor(userKey('fay', '1.2.3.4'))).toBe(5);
   expect(maxFor(ipKey('1.2.3.4'))).toBe(20);
   expect(fail(4, 5).locked_until).toBe(0);
   const fifth = fail(5, 5);

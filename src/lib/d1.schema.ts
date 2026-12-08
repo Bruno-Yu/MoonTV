@@ -111,6 +111,13 @@ const CREATE_TABLES = [
   )`,
   'CREATE INDEX IF NOT EXISTS login_events_at ON login_events (at)',
   'CREATE INDEX IF NOT EXISTS login_events_user_at ON login_events (username, at)',
+  // --- hardening (2026-12) ---
+  // Server-generated secrets (session HMAC key). Never returned by any API.
+  `CREATE TABLE IF NOT EXISTS server_secrets (
+    name TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
 ];
 
 /** Columns added to `users` after the first release. */

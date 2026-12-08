@@ -88,131 +88,6 @@ async function initConfig() {
         disabled: false,
       })),
     } as AdminConfig;
-
-    // 数据库存储，异步从 DB 读取并更新管理员配置
-    const storage = getStorage();
-    (async () => {
-      try {
-        // 尝试从数据库获取管理员配置
-        let adminConfig: AdminConfig | null = null;
-        if (storage && typeof (storage as any).getAdminConfig === 'function') {
-          adminConfig = await (storage as any).getAdminConfig();
-        }
-
-        // 获取所有用户名，用于补全 Users
-        let userNames: string[] = [];
-        if (storage && typeof (storage as any).getAllUsers === 'function') {
-          try {
-            userNames = await (storage as any).getAllUsers();
-          } catch (e) {
-            console.error('获取用户列表失败:', e);
-          }
-        }
-
-        // 从文件中获取源信息，用于补全源
-        const apiSiteEntries = Object.entries(fileConfig.api_site);
-
-        if (adminConfig) {
-          // 补全 SourceConfig
-          const existed = new Set(
-            (adminConfig.SourceConfig || []).map((s) => s.key)
-          );
-          apiSiteEntries.forEach(([key, site]) => {
-            if (!existed.has(key)) {
-              adminConfig!.SourceConfig.push({
-                key,
-                name: site.name,
-                api: site.api,
-                detail: site.detail,
-                from: 'config',
-                disabled: false,
-              });
-            }
-          });
-
-          // 检查现有源是否在 fileConfig.api_site 中，如果不在则标记为 custom
-          const apiSiteKeys = new Set(apiSiteEntries.map(([key]) => key));
-          adminConfig.SourceConfig.forEach((source) => {
-            if (!apiSiteKeys.has(source.key)) {
-              source.from = 'custom';
-            }
-          });
-
-          const existedUsers = new Set(
-            (adminConfig.UserConfig.Users || []).map((u) => u.username)
-          );
-          userNames.forEach((uname) => {
-            if (!existedUsers.has(uname)) {
-              adminConfig!.UserConfig.Users.push({
-                username: uname,
-                role: 'user',
-              });
-            }
-          });
-          // 站长
-          const ownerUser = process.env.USERNAME;
-          if (ownerUser) {
-            adminConfig!.UserConfig.Users =
-              adminConfig!.UserConfig.Users.filter(
-                (u) => u.username !== ownerUser
-              );
-            adminConfig!.UserConfig.Users.unshift({
-              username: ownerUser,
-              role: 'owner',
-            });
-          }
-        } else {
-          // 数据库中没有配置，创建新的管理员配置
-          let allUsers = userNames.map((uname) => ({
-            username: uname,
-            role: 'user',
-          }));
-          const ownerUser = process.env.USERNAME;
-          if (ownerUser) {
-            allUsers = allUsers.filter((u) => u.username !== ownerUser);
-            allUsers.unshift({
-              username: ownerUser,
-              role: 'owner',
-            });
-          }
-          adminConfig = {
-            SiteConfig: {
-              SiteName: process.env.SITE_NAME || 'MoonTV',
-              Announcement:
-                process.env.ANNOUNCEMENT ||
-                '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
-              SearchDownstreamMaxPage:
-                Number(process.env.NEXT_PUBLIC_SEARCH_MAX_PAGE) || 5,
-              SiteInterfaceCacheTime: fileConfig.cache_time || 7200,
-              SearchResultDefaultAggregate:
-                process.env.NEXT_PUBLIC_AGGREGATE_SEARCH_RESULT !== 'false',
-            },
-            UserConfig: {
-              AllowRegister: process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true',
-              Users: allUsers as any,
-            },
-            SourceConfig: apiSiteEntries.map(([key, site]) => ({
-              key,
-              name: site.name,
-              api: site.api,
-              detail: site.detail,
-              from: 'config',
-              disabled: false,
-            })),
-          };
-        }
-
-        // 写回数据库（更新/创建）
-        if (storage && typeof (storage as any).setAdminConfig === 'function') {
-          await (storage as any).setAdminConfig(adminConfig);
-        }
-
-        // 更新缓存
-        cachedConfig = adminConfig;
-      } catch (err) {
-        console.error('加载管理员配置失败:', err);
-      }
-    })();
   } else {
     // 本地存储直接使用文件配置
     cachedConfig = {
@@ -244,6 +119,147 @@ async function initConfig() {
 }
 
 initConfig();
+
+/**
+ * Cloudflare Workers forbid I/O at module scope, so the stored admin config
+ * cannot be read when this module loads (it used to try, failed silently,
+ * and every isolate served the defaults — and admin writes then saved those
+ * defaults over custom sources). Routes call ensureConfigLoaded() at the
+ * start of a request instead; getConfig() stays synchronous and returns the
+ * cache. Writers pass { fresh: true } so they modify the stored config, not
+ * an older copy from this isolate.
+ */
+export const CONFIG_TTL_MS = 30_000;
+let loadedAt = 0;
+
+export async function ensureConfigLoaded(
+  opts: { fresh?: boolean } = {}
+): Promise<AdminConfig> {
+  const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
+  if (storageType === 'localstorage') return cachedConfig;
+  if (!opts.fresh && loadedAt && Date.now() - loadedAt < CONFIG_TTL_MS) {
+    return cachedConfig;
+  }
+  const storage = getStorage();
+  try {
+    // 尝试从数据库获取管理员配置
+    let adminConfig: AdminConfig | null = null;
+    if (storage && typeof (storage as any).getAdminConfig === 'function') {
+      adminConfig = await (storage as any).getAdminConfig();
+    }
+
+    // 获取所有用户名，用于补全 Users
+    let userNames: string[] = [];
+    if (storage && typeof (storage as any).getAllUsers === 'function') {
+      try {
+        userNames = await (storage as any).getAllUsers();
+      } catch (e) {
+        console.error('获取用户列表失败:', e);
+      }
+    }
+
+    // 从文件中获取源信息，用于补全源
+    const apiSiteEntries = Object.entries(fileConfig.api_site);
+
+    if (adminConfig) {
+      // 补全 SourceConfig
+      const existed = new Set(
+        (adminConfig.SourceConfig || []).map((s) => s.key)
+      );
+      apiSiteEntries.forEach(([key, site]) => {
+        if (!existed.has(key)) {
+          adminConfig!.SourceConfig.push({
+            key,
+            name: site.name,
+            api: site.api,
+            detail: site.detail,
+            from: 'config',
+            disabled: false,
+          });
+        }
+      });
+
+      // 检查现有源是否在 fileConfig.api_site 中，如果不在则标记为 custom
+      const apiSiteKeys = new Set(apiSiteEntries.map(([key]) => key));
+      adminConfig.SourceConfig.forEach((source) => {
+        if (!apiSiteKeys.has(source.key)) {
+          source.from = 'custom';
+        }
+      });
+
+      const existedUsers = new Set(
+        (adminConfig.UserConfig.Users || []).map((u) => u.username)
+      );
+      userNames.forEach((uname) => {
+        if (!existedUsers.has(uname)) {
+          adminConfig!.UserConfig.Users.push({
+            username: uname,
+            role: 'user',
+          });
+        }
+      });
+      // 站长
+      const ownerUser = process.env.USERNAME;
+      if (ownerUser) {
+        adminConfig!.UserConfig.Users = adminConfig!.UserConfig.Users.filter(
+          (u) => u.username !== ownerUser
+        );
+        adminConfig!.UserConfig.Users.unshift({
+          username: ownerUser,
+          role: 'owner',
+        });
+      }
+    } else {
+      // 数据库中没有配置，创建新的管理员配置
+      let allUsers = userNames.map((uname) => ({
+        username: uname,
+        role: 'user',
+      }));
+      const ownerUser = process.env.USERNAME;
+      if (ownerUser) {
+        allUsers = allUsers.filter((u) => u.username !== ownerUser);
+        allUsers.unshift({
+          username: ownerUser,
+          role: 'owner',
+        });
+      }
+      adminConfig = {
+        SiteConfig: {
+          SiteName: process.env.SITE_NAME || 'MoonTV',
+          Announcement:
+            process.env.ANNOUNCEMENT ||
+            '本站僅提供影視信息搜索服務，所有內容均來自第三方網站。本站不存儲任何視頻資源，不對任何內容的準確性、合法性、完整性負責。',
+          SearchDownstreamMaxPage:
+            Number(process.env.NEXT_PUBLIC_SEARCH_MAX_PAGE) || 5,
+          SiteInterfaceCacheTime: fileConfig.cache_time || 7200,
+          SearchResultDefaultAggregate:
+            process.env.NEXT_PUBLIC_AGGREGATE_SEARCH_RESULT !== 'false',
+        },
+        UserConfig: {
+          AllowRegister: process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true',
+          Users: allUsers as any,
+        },
+        SourceConfig: apiSiteEntries.map(([key, site]) => ({
+          key,
+          name: site.name,
+          api: site.api,
+          detail: site.detail,
+          from: 'config',
+          disabled: false,
+        })),
+      };
+    }
+
+    // 只更新内存缓存，不写回数据库：读取路径（包括未登录的请求）
+    // 不应该改动 admin_config，写入只发生在管理员保存时。
+    // 更新缓存
+    cachedConfig = adminConfig;
+    loadedAt = Date.now();
+  } catch (err) {
+    console.error('加载管理员配置失败:', err);
+  }
+  return cachedConfig;
+}
 
 export function getConfig(): AdminConfig {
   return cachedConfig;
@@ -308,6 +324,7 @@ export async function resetConfig() {
   cachedConfig.SiteConfig = adminConfig.SiteConfig;
   cachedConfig.UserConfig = adminConfig.UserConfig;
   cachedConfig.SourceConfig = adminConfig.SourceConfig;
+  loadedAt = Date.now();
 }
 
 export function getCacheTime(): number {

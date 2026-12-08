@@ -49,3 +49,21 @@ Every schema change SHALL be applied at runtime idempotently and be safe when se
 
 - **WHEN** the new code first touches a database with the old `users` table and roles in admin_config
 - **THEN** the new columns exist, roles and bans are copied once, and a later run does not overwrite later changes
+
+### Requirement: Session cookies use a dedicated secret
+
+Session cookies SHALL be signed with `SESSION_SECRET` when set, otherwise with a 256-bit secret the server generates once and stores in D1. The owner's PASSWORD SHALL NOT be used, and the secret SHALL NOT appear in logs or API responses.
+
+#### Scenario: Cookie signed with PASSWORD
+
+- **WHEN** a request carries a cookie whose signature was made with the owner's PASSWORD
+- **THEN** it is rejected
+
+### Requirement: State-changing requests come from this site
+
+API requests other than GET/HEAD/OPTIONS SHALL be refused (403) when `Sec-Fetch-Site` is present and not `same-origin`/`none`, or when `Origin` names another host.
+
+#### Scenario: Request from a sibling subdomain
+
+- **WHEN** a page on another subdomain posts to `/api/admin/user` with the owner's cookie
+- **THEN** the middleware answers 403 and nothing changes

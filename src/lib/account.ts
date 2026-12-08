@@ -10,7 +10,7 @@
 import { NextRequest } from 'next/server';
 
 import { Role } from './account.store';
-import { getConfig } from './config';
+import { ensureConfigLoaded, getConfig } from './config';
 import { authenticate } from './session';
 
 export interface Caller {
@@ -18,13 +18,20 @@ export interface Caller {
   role: Role;
 }
 
+/**
+ * @param opts.fresh re-read the session version and role from D1 instead of
+ *   the 5-second per-isolate cache. Admin and password routes pass it, so a
+ *   demoted or disabled admin cannot act during that window.
+ */
 export async function resolveCaller(
-  request: NextRequest
+  request: NextRequest,
+  opts: { fresh?: boolean } = {}
 ): Promise<Caller | null> {
-  const user = await authenticate(request);
+  const user = await authenticate(request, Date.now(), opts);
   if (!user) return null;
   if (user.role) return { username: user.username, role: user.role };
 
+  await ensureConfigLoaded();
   const entry = getConfig().UserConfig.Users.find(
     (u) => u.username === user.username
   );
@@ -33,4 +40,12 @@ export async function resolveCaller(
     username: user.username,
     role: entry?.role === 'admin' ? 'admin' : 'user',
   };
+}
+
+/** Signed-in username for user-data routes (signature, expiry, version). */
+export async function requireUsername(
+  request: NextRequest
+): Promise<string | null> {
+  const user = await authenticate(request);
+  return user ? user.username : null;
 }

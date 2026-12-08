@@ -26,7 +26,7 @@ afterEach(() => {
 
 // Admin routes verify the session cookie themselves (not only the
 // middleware), so callers need a properly signed one.
-const as = (username: string) => userCookie(username, 'site-secret');
+const as = (username: string) => userCookie(username);
 
 let app: App;
 beforeEach(async () => {
@@ -36,6 +36,11 @@ beforeEach(async () => {
     { username: 'ann', role: 'admin' },
     { username: 'adam', role: 'admin' },
     { username: 'uma', role: 'user' }
+  );
+  // admin writes re-read the stored config, so the setup must be stored
+  app.redis!.strings.set(
+    'admin:config',
+    JSON.stringify(app.config.getConfig())
   );
 });
 
@@ -62,7 +67,16 @@ describe('localstorage mode', () => {
         .POST(request(`/api/${path}`, { cookie: await as('boss'), body: {} }));
       expect(res.status).toBe(400);
     }
-    for (const path of ['admin/config', 'admin/reset']) {
+    {
+      const res = await local.route('admin/reset').POST(
+        request('/api/admin/reset', {
+          method: 'POST',
+          cookie: await as('boss'),
+        })
+      );
+      expect(res.status).toBe(400);
+    }
+    for (const path of ['admin/config']) {
       const res = await local
         .route(path)
         .GET(request(`/api/${path}`, { cookie: await as('boss') }));
@@ -366,15 +380,21 @@ describe('POST /api/admin/user', () => {
   });
 });
 
-describe('GET /api/admin/reset', () => {
+describe('POST /api/admin/reset', () => {
   const reset = async (user: string) =>
     app
       .route('admin/reset')
-      .GET(request('/api/admin/reset', { cookie: await as(user) }));
+      .POST(
+        request('/api/admin/reset', { method: 'POST', cookie: await as(user) })
+      );
+
+  it('is not reachable with GET (destructive)', () => {
+    expect(app.route('admin/reset').GET).toBeUndefined();
+  });
 
   it('only the owner can reset; reset restores config.json defaults', async () => {
     cfg().SourceConfig[0].disabled = true;
-    expect((await reset('ann')).status).toBe(401);
+    expect((await reset('ann')).status).toBe(403);
     expect(cfg().SourceConfig[0].disabled).toBe(true);
 
     const res = await reset('boss');
