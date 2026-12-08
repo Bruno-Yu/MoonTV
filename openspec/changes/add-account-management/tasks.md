@@ -10,10 +10,11 @@
 
 ## Layer 2 — management (`Bruno-Yu/acct-2-management`)
 
-- [ ] 2.1 Invites (hashed, single use, expiring, revocable) and `/invite/<token>`.
-- [ ] 2.2 Account APIs: list, add, reset password, disable/enable, delete, promote/demote, force sign-out; permission matrix.
-- [ ] 2.3 Self-service: change password, recent logins.
-- [ ] 2.4 Login history (90 days, pruned).
-- [ ] 2.5 `/admin` user management UI (zh-Hant, Marquee) and `/account` page.
-- [ ] 2.6 Tests: authorization matrix, invite flow.
-- [ ] 2.7 `pnpm test:ci`, `pnpm run pages:build`, browser walkthrough on local D1.
+- [x] 2.1 Invites (hashed, single use, expiring, revocable) and `/invite/<token>`.
+- [x] 2.2 Account APIs: list, add, reset password, disable/enable, delete, promote/demote, force sign-out; permission matrix.
+- [x] 2.3 Self-service: change password, recent logins.
+- [x] 2.4 Login history (90 days, pruned).
+- [x] 2.5 `/admin` user management UI (zh-Hant, Marquee) and `/account` page.
+- [x] 2.6 Tests: authorization matrix, invite flow.
+- [x] 2.7 `pnpm test:ci`, `pnpm run pages:build`, browser walkthrough on local D1.
+- [ ] 2.8 Bruno: deploy decision; after deploy every user signs in once (old cookies are rejected).

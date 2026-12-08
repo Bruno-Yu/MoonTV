@@ -10,9 +10,57 @@
 
 import { ensureD1 } from './d1.schema';
 import { lockedFor, maxFor, nextFailure, ThrottleRow } from './login-throttle';
-import { hashPassword } from './password';
+import { hashPassword, randomToken, sha256Hex } from './password';
 
 export type Role = 'owner' | 'admin' | 'user';
+
+export interface AccountRow {
+  username: string;
+  role: 'admin' | 'user';
+  disabled: boolean;
+  createdAt: number;
+  lastLoginAt: number | null;
+}
+
+export type InviteStatus = 'active' | 'used' | 'expired' | 'revoked';
+
+export interface InviteRow {
+  id: string; // token_hash; cannot be used to redeem
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  note: string;
+  usedAt: number | null;
+  usedBy: string | null;
+  revokedAt: number | null;
+  status: InviteStatus;
+}
+
+export interface LoginEvent {
+  username: string;
+  at: number;
+  success: boolean;
+  reason: string;
+  ip: string;
+  userAgent: string;
+}
+
+export const INVITE_TTL_MS = 7 * 24 * 3600_000;
+export const LOGIN_HISTORY_MS = 90 * 24 * 3600_000;
+
+export function inviteStatus(
+  r: {
+    used_at: unknown;
+    revoked_at: unknown;
+    expires_at: unknown;
+  },
+  now = Date.now()
+): InviteStatus {
+  if (r.used_at != null) return 'used';
+  if (r.revoked_at != null) return 'revoked';
+  if (Number(r.expires_at) <= now) return 'expired';
+  return 'active';
+}
 
 export interface SessionState {
   role: 'admin' | 'user';
@@ -176,6 +224,223 @@ export class D1AccountStore {
     await db
       .prepare('DELETE FROM auth_throttle WHERE throttle_key = ?')
       .bind(key)
+      .run();
+  }
+
+  // ---- accounts ----
+
+  async listUsers(): Promise<AccountRow[]> {
+    const db = await this.db();
+    const { results } = await db
+      .prepare(
+        'SELECT username, role, disabled, created_at, last_login_at FROM users ORDER BY created_at ASC'
+      )
+      .all();
+    return (results ?? []).map((r: any) => ({
+      username: r.username,
+      role: r.role === 'admin' ? 'admin' : 'user',
+      disabled: Number(r.disabled) === 1,
+      createdAt: Number(r.created_at),
+      lastLoginAt: r.last_login_at == null ? null : Number(r.last_login_at),
+    }));
+  }
+
+  async getUser(username: string): Promise<AccountRow | null> {
+    return (
+      (await this.listUsers()).find((u) => u.username === username) ?? null
+    );
+  }
+
+  /**
+   * Delete the account and everything stored for it (play records,
+   * favorites, search history). Login history and invites it created stay
+   * (audit; login history is pruned after 90 days anyway).
+   */
+  async deleteUser(username: string): Promise<boolean> {
+    const db = await this.db();
+    const exists = await db
+      .prepare('SELECT 1 AS x FROM users WHERE username = ?')
+      .bind(username)
+      .first();
+    if (!exists) return false;
+    await db.batch(
+      ['users', 'play_records', 'favorites', 'search_history'].map((t) =>
+        db.prepare(`DELETE FROM ${t} WHERE username = ?`).bind(username)
+      )
+    );
+    stateCache.delete(username);
+    return true;
+  }
+
+  // ---- invites ----
+
+  /** Returns the raw token once; only its SHA-256 is stored. */
+  async createInvite(
+    createdBy: string,
+    note = '',
+    ttlMs = INVITE_TTL_MS,
+    now = Date.now()
+  ): Promise<{ token: string; id: string; expiresAt: number }> {
+    const db = await this.db();
+    const token = randomToken();
+    const id = await sha256Hex(token);
+    const expiresAt = now + ttlMs;
+    await db
+      .prepare(
+        'INSERT INTO invites (token_hash, created_by, created_at, expires_at, note) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(id, createdBy, now, expiresAt, note.slice(0, 100))
+      .run();
+    return { token, id, expiresAt };
+  }
+
+  async listInvites(now = Date.now()): Promise<InviteRow[]> {
+    const db = await this.db();
+    const { results } = await db
+      .prepare(
+        'SELECT token_hash, created_by, created_at, expires_at, note, used_at, used_by, revoked_at FROM invites ORDER BY created_at DESC LIMIT 100'
+      )
+      .all();
+    return (results ?? []).map((r: any) => ({
+      id: r.token_hash,
+      createdBy: r.created_by,
+      createdAt: Number(r.created_at),
+      expiresAt: Number(r.expires_at),
+      note: r.note ?? '',
+      usedAt: r.used_at == null ? null : Number(r.used_at),
+      usedBy: r.used_by ?? null,
+      revokedAt: r.revoked_at == null ? null : Number(r.revoked_at),
+      status: inviteStatus(r, now),
+    }));
+  }
+
+  /** Revoke an unused invite. false when unknown or already used/revoked. */
+  async revokeInvite(id: string, now = Date.now()): Promise<boolean> {
+    const db = await this.db();
+    const res = await db
+      .prepare(
+        'UPDATE invites SET revoked_at = ? WHERE token_hash = ? AND used_at IS NULL AND revoked_at IS NULL'
+      )
+      .bind(now, id)
+      .run();
+    return Number(res?.meta?.changes ?? 0) === 1;
+  }
+
+  async inviteStatusByToken(
+    token: string,
+    now = Date.now()
+  ): Promise<{ status: InviteStatus; expiresAt: number } | null> {
+    const db = await this.db();
+    const r = await db
+      .prepare(
+        'SELECT expires_at, used_at, revoked_at FROM invites WHERE token_hash = ?'
+      )
+      .bind(await sha256Hex(token))
+      .first();
+    if (!r) return null;
+    return { status: inviteStatus(r, now), expiresAt: Number(r.expires_at) };
+  }
+
+  /**
+   * Create the account and consume the invite in one D1 transaction: the
+   * user row is inserted only while the invite is unused, unrevoked and
+   * unexpired, and the invite is marked used in the same batch. Two
+   * concurrent redemptions cannot both succeed; a taken username rolls the
+   * whole batch back and leaves the invite usable.
+   */
+  async redeemInvite(
+    token: string,
+    username: string,
+    password: string,
+    now = Date.now()
+  ): Promise<'ok' | 'invalid' | 'taken'> {
+    const db = await this.db();
+    const id = await sha256Hex(token);
+    const hash = await hashPassword(password);
+    const valid =
+      'token_hash = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?';
+    try {
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO users (username, password_hash, created_at, password_changed_at)
+             SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM invites WHERE ${valid})`
+          )
+          .bind(username, hash, now, now, id, now),
+        db
+          .prepare(`UPDATE invites SET used_at = ?, used_by = ? WHERE ${valid}`)
+          .bind(now, username, id, now),
+      ]);
+    } catch (err) {
+      if (
+        /UNIQUE|PRIMARY KEY|constraint/i.test(
+          String((err as Error)?.message ?? err)
+        )
+      ) {
+        return 'taken';
+      }
+      throw err;
+    }
+    const r = await db
+      .prepare('SELECT used_by FROM invites WHERE token_hash = ?')
+      .bind(id)
+      .first();
+    stateCache.delete(username);
+    return r && r.used_by === username ? 'ok' : 'invalid';
+  }
+
+  // ---- login history ----
+
+  async recordLogin(e: LoginEvent): Promise<void> {
+    const db = await this.db();
+    await db
+      .prepare(
+        'INSERT INTO login_events (username, at, success, reason, ip, user_agent) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+      .bind(
+        e.username.slice(0, 64),
+        e.at,
+        e.success ? 1 : 0,
+        e.reason,
+        e.ip.slice(0, 64),
+        e.userAgent.slice(0, 256)
+      )
+      .run();
+  }
+
+  async listLogins(
+    opts: { username?: string; limit?: number } = {}
+  ): Promise<LoginEvent[]> {
+    const db = await this.db();
+    const limit = Math.min(Math.max(opts.limit ?? 50, 1), 500);
+    const stmt = opts.username
+      ? db
+          .prepare(
+            'SELECT * FROM login_events WHERE username = ? ORDER BY at DESC, id DESC LIMIT ?'
+          )
+          .bind(opts.username, limit)
+      : db
+          .prepare(
+            'SELECT * FROM login_events ORDER BY at DESC, id DESC LIMIT ?'
+          )
+          .bind(limit);
+    const { results } = await stmt.all();
+    return (results ?? []).map((r: any) => ({
+      username: r.username,
+      at: Number(r.at),
+      success: Number(r.success) === 1,
+      reason: r.reason ?? '',
+      ip: r.ip ?? '',
+      userAgent: r.user_agent ?? '',
+    }));
+  }
+
+  /** Drop login history older than 90 days. */
+  async pruneLogins(now = Date.now()): Promise<void> {
+    const db = await this.db();
+    await db
+      .prepare('DELETE FROM login_events WHERE at < ?')
+      .bind(now - LOGIN_HISTORY_MS)
       .run();
   }
 }

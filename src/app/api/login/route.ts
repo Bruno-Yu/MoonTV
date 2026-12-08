@@ -131,15 +131,34 @@ export async function POST(req: NextRequest) {
     }
 
     const store = getAccountStore();
-    const keys = [userKey(username), ipKey(getClientIp(req))];
+    const ip = getClientIp(req);
+    const keys = [userKey(username), ipKey(ip)];
+
+    // D1 模式：登录历史（成功/失败、IP、UA），保留 90 天
+    const log = async (success: boolean, reason: string) => {
+      if (!store) return;
+      await store.recordLogin({
+        username,
+        at: Date.now(),
+        success,
+        reason,
+        ip,
+        userAgent: req.headers.get('user-agent') ?? '',
+      });
+      if (success) await store.pruneLogins();
+    };
 
     // D1 模式：跨 isolate 的失败次数锁定（在验证密码之前）
     if (store) {
       const wait = await store.lockedFor(keys);
-      if (wait > 0) return lockedOut(wait);
+      if (wait > 0) {
+        await log(false, 'locked');
+        return lockedOut(wait);
+      }
     }
     const failed = async () => {
       if (store) await store.recordFailure(keys);
+      await log(false, 'bad_password');
       return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 });
     };
 
@@ -150,6 +169,7 @@ export async function POST(req: NextRequest) {
         return failed();
       }
       if (store) await store.clearThrottle(keys[0]);
+      await log(true, 'ok');
       return sessionResponse(username, 0);
     }
 
@@ -161,11 +181,13 @@ export async function POST(req: NextRequest) {
       if (store) {
         const state = await store.getSessionState(username, true);
         if (!state || state.disabled) {
+          await log(false, 'disabled');
           return NextResponse.json({ error: '帳號已停用' }, { status: 403 });
         }
         sessionVersion = state.sessionVersion;
         await store.clearThrottle(keys[0]);
         await store.touchLogin(username);
+        await log(true, 'ok');
       } else {
         const config = getConfig();
         const user = config.UserConfig.Users.find(

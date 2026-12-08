@@ -25,6 +25,20 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 邀请注册接口：公开（凭 token），速率限制 10 req/60s/IP
+  if (matchesPath(pathname, '/api/invite')) {
+    const result = checkRateLimit(`${ip}:invite`, 10, 60_000);
+    if (!result.ok) {
+      return tooManyRequests(result.retryAfter);
+    }
+    return NextResponse.next();
+  }
+
+  // 邀请链接 /invite/<token> → 静态页 /invite（token 由页面从网址读取）
+  if (pathname.startsWith('/invite/')) {
+    return NextResponse.rewrite(new URL('/invite', request.url));
+  }
+
   // 跳过不需要认证的路径
   if (shouldSkipAuth(pathname)) {
     // 公开 API 路径：速率限制 + API Token 验证
@@ -89,9 +103,10 @@ export async function middleware(request: NextRequest) {
     return redirectToLogin(request, pathname);
   }
 
-  // Admin 速率限制（10 req/60s/IP）
+  // Admin 速率限制（60 req/60s/IP）。只有已登入的站长/管理员会走到这里；
+  // 帐号管理页每次载入要 3 个请求、每个操作后重新载入，10/min 会挡到正常使用。
   if (matchesPath(pathname, '/api/admin')) {
-    const result = checkRateLimit(`${ip}:admin`, 10, 60_000);
+    const result = checkRateLimit(`${ip}:admin`, 60, 60_000);
     if (!result.ok) {
       return tooManyRequests(result.retryAfter);
     }
@@ -186,6 +201,7 @@ function isPublicApiPath(pathname: string): boolean {
 function shouldSkipAuth(pathname: string): boolean {
   const skipPaths = [
     '/login',
+    '/invite',
     '/api/register',
     '/api/logout',
     '/api/server-config',

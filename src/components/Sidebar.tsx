@@ -92,7 +92,7 @@ export default function Sidebar({ activePath }: SidebarProps) {
             </kbd>
           </Link>
           <Link
-            href='/admin'
+            href='/account'
             aria-label='我的帳號'
             className='flex h-9 w-9 items-center justify-center rounded-full border border-cinema-line-strong bg-cinema-raised text-cinema-muted hover:text-cinema-text'
           >
