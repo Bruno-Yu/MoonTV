@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { resolveCaller } from '@/lib/account';
 import { getAuthInfoFromCookie, verifySignature } from '@/lib/auth';
-import { getConfig } from '@/lib/config';
 
 export const runtime = 'edge';
 
 // 此路径不经过 middleware 的登录检查，所以必须自己验证 cookie 签名，
 // 规则与 middleware 相同；否则伪造的 cookie 可以查询任意用户的角色。
+// 停用、删除或已被强制登出的账号回报 authenticated: false。
 export async function GET(request: NextRequest) {
   const authInfo = getAuthInfoFromCookie(request);
 
@@ -32,27 +33,16 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // 数据库模式：签名 = HMAC(username, PASSWORD)
-  const username = authInfo.username;
-  if (
-    !username ||
-    !(await verifySignature(username, authInfo.signature, password || ''))
-  ) {
-    return NextResponse.json({ authenticated: false });
-  }
-
-  // 检查是否为站长
-  if (username === process.env.USERNAME) {
-    return NextResponse.json({ authenticated: true, username, role: 'owner' });
-  }
-
-  // 查询 config 中的用户角色
+  // 数据库模式：签名、过期、(D1) 账号状态与 session 版本，规则同 middleware
   try {
-    const config = getConfig();
-    const user = config.UserConfig.Users.find((u) => u.username === username);
-    const role = user?.role || 'user';
-    return NextResponse.json({ authenticated: true, username, role });
+    const caller = await resolveCaller(request);
+    if (!caller) return NextResponse.json({ authenticated: false });
+    return NextResponse.json({
+      authenticated: true,
+      username: caller.username,
+      role: caller.role,
+    });
   } catch {
-    return NextResponse.json({ authenticated: true, username, role: 'user' });
+    return NextResponse.json({ authenticated: false });
   }
 }

@@ -145,10 +145,13 @@ describe('database mode', () => {
     });
     const c = authCookie(res)!;
     expect(res.status).toBe(200);
-    expect(payload(c.value)).toMatchObject({
-      username: 'boss',
-      signature: await hmacHex('boss', 'site-secret'),
-    });
+    const p = payload(c.value);
+    // v2 session: signed over user, session version, issue and expiry time
+    expect(p).toMatchObject({ v: 2, username: 'boss', sv: 0 });
+    expect(p.signature).toBe(
+      await hmacHex(`v2|boss|0|${p.iat}|${p.exp}`, 'site-secret')
+    );
+    expect(p.exp - p.iat).toBe(3 * 24 * 3600_000);
     expect(await passes(app, c.value, '/api/favorites')).toBe(true);
   });
 

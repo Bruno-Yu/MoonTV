@@ -10,6 +10,8 @@ export async function POST() {
     path: '/',
     expires: new Date(0),
     sameSite: 'strict',
+    httpOnly: true,
+    secure: true,
   });
 
   return response;

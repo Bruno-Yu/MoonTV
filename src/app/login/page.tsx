@@ -43,7 +43,17 @@ function LoginPageClient() {
       if (response.ok) {
         redirectAfterSuccess();
       } else if (response.status === 401) {
-        setError('密碼不正確，請再試一次。');
+        setError('帳號或密碼不正確，請再試一次。');
+      } else if (response.status === 429) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        // The middleware's in-memory limiter answers in English.
+        setError(
+          data.error && data.error !== 'Too many requests'
+            ? data.error
+            : '嘗試次數過多，請稍後再試。'
+        );
       } else {
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;

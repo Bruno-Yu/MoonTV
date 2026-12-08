@@ -165,7 +165,10 @@ describe('D1Storage specifics', () => {
   it('never stores the plain password', async () => {
     await s.registerUser('alice', 'secret');
     const [row] = d1.query('SELECT password_hash FROM users');
-    expect(row.password_hash).toMatch(/^[0-9a-f]{64}$/);
+    // salted PBKDF2-SHA256 with the parameters stored alongside
+    expect(row.password_hash).toMatch(
+      /^pbkdf2-sha256\$100000\$[\w-]{22}\$[\w-]{43}$/
+    );
     expect(row.password_hash).not.toContain('secret');
   });
 

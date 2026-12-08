@@ -1,0 +1,41 @@
+## Problem
+
+Bruno wants to share MoonTV (production: Cloudflare Pages + D1, multi-user mode, Cloudflare Access in front) with a few friends. The account code was written for a single trusted user and is not safe for that:
+
+- Passwords are stored as `HMAC-SHA256(password, key=password)`: unsalted and fast, so a leaked `users` table is cracked offline in seconds, and two friends with the same password have the same hash.
+- The session cookie is `HMAC(username, PASSWORD)` with a timestamp nobody checks: it never expires server-side, and banning, demoting or deleting a user does not affect cookies already issued.
+- Role and ban status live only in the `admin_config` JSON, cached per Edge isolate, so a ban or demotion made in one isolate is invisible to the others until they restart.
+- The only login throttle is an in-memory per-isolate counter (5/min/IP), which an attacker spreads across isolates.
+- There is no way to invite a friend without opening registration to everyone, no password change, no login history, and the `/admin` screen is the old pre-Marquee one.
+
+## Proposed Solution
+
+Two stacked layers (local branches; Bruno decides on shipping):
+
+**Layer 1 — `Bruno-Yu/acct-1-security` (must-have)**
+
+1. Passwords: PBKDF2-SHA256 via Web Crypto, 16-byte random salt per user, 100,000 iterations (the maximum Cloudflare Workers accepts; ≈12 ms CPU, login only). Stored as `pbkdf2-sha256$iter$salt$hash`. Legacy hashes are verified once on login and rehashed; comparisons are constant time (also the owner's env password).
+2. Revocation: `users.session_version` in D1. Cookies (v2) carry it and are signed over `v2|username|sv|iat|exp`. The middleware (and `/api/auth/me`, admin routes) reject a cookie whose user is missing, disabled or has a different version. Ban, demotion, password change (and in layer 2 delete / force sign-out) bump it. Session state is cached per isolate for 5 s and dropped at once on local writes; cookie issuing always reads fresh.
+3. Lifetime: 3-day idle expiry with daily sliding renewal in the middleware, 30-day absolute limit. Old v1 cookies are rejected (everyone logs in once after deploy).
+4. `users` becomes the source of truth for `role` and `disabled` (copied once from `admin_config` by a guarded runtime migration); admin routes take the caller's role from D1.
+5. Login throttling in D1 (`auth_throttle`): per username 5 failures / 15 min, per IP 20; lock 1 min doubling to 60 min; checked before the password; success clears the username counter. The in-memory limiter stays as first line.
+
+**Layer 2 — `Bruno-Yu/acct-2-management`** (stacked on layer 1)
+
+Invite links, a Traditional-Chinese Marquee-style user management screen, self-service password change, login history (90 days), and a server-side permission matrix. Detailed in `specs/account-management` on that branch.
+
+## Migration
+
+Runtime and idempotent (`src/lib/d1.schema.ts`): `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN` only when `PRAGMA table_info` lacks it (a concurrent "duplicate column" is ignored), one-off backfill guarded by `schema_meta`. `schema.sql` describes a fresh database; `migrations/0001_account_security.sql` is the optional manual equivalent.
+
+## Non-Goals
+
+- Redis mode gets the new cookie format and expiry, but not D1 revocation or the D1 throttle (no production use).
+- localstorage (single password) mode is unchanged.
+- No email, no 2FA (Cloudflare Access already requires an email login).
+
+## Success Criteria
+
+- Tests that fail on the old code: legacy hash upgrade, a banned user's existing cookie rejected (same and other isolate), demotion not undone by a stale config cache, lockout after N failures across isolates, migration of an old-schema database.
+- `pnpm test:ci` and `pnpm run pages:build` pass on each layer.
+- Browser walkthrough on a local production build with a real local D1 (wrangler/miniflare).

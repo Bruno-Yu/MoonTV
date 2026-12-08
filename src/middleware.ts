@@ -3,7 +3,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getAuthInfoFromCookie, verifySignature } from '@/lib/auth';
+import { getClientIp } from '@/lib/client-ip';
 import { checkRateLimit } from '@/lib/rate-limit';
+import {
+  authenticate,
+  AuthenticatedUser,
+  cookieMaxAge,
+  sessionCookieOptions,
+} from '@/lib/session';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -67,18 +74,18 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // 数据库模式：验证用户名签名
-  if (!authInfo.username || !authInfo.signature) {
-    return redirectToLogin(request, pathname);
+  // 数据库模式：签名 + 过期 + (D1) 账号状态与 session 版本
+  let user: AuthenticatedUser | null;
+  try {
+    user = await authenticate(request);
+  } catch (err) {
+    console.error('session check failed:', err);
+    return new NextResponse(JSON.stringify({ error: 'Service unavailable' }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
+    });
   }
-
-  const isValidSignature = await verifySignature(
-    authInfo.username,
-    authInfo.signature,
-    process.env.PASSWORD || ''
-  );
-
-  if (!isValidSignature) {
+  if (!user) {
     return redirectToLogin(request, pathname);
   }
 
@@ -90,19 +97,19 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (user.renewedCookie) {
+    // Sliding renewal: extend the idle lifetime of an active session.
+    response.cookies.set(
+      'auth',
+      user.renewedCookie,
+      sessionCookieOptions(cookieMaxAge(user.renewedCookie))
+    );
+  }
+  return response;
 }
 
 // ---- 辅助函数 ----
-
-function getClientIp(request: NextRequest): string {
-  return (
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown'
-  );
-}
 
 function tooManyRequests(retryAfter: number): NextResponse {
   return new NextResponse(JSON.stringify({ error: 'Too many requests' }), {
