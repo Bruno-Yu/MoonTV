@@ -35,6 +35,9 @@ const customJestConfig = {
     // Jest 27 ignores package "exports"; point at the CommonJS build.
     '^opencc-js/cn2t$': '<rootDir>/node_modules/opencc-js/dist/umd/cn2t.js',
     '^opencc-js/t2cn$': '<rootDir>/node_modules/opencc-js/dist/umd/t2cn.js',
+    // Workers-only package; tests mock getRequestContext() where D1 is needed.
+    '^@cloudflare/next-on-pages$':
+      '<rootDir>/src/test-utils/next-on-pages-stub.ts',
   },
 
   // Coverage targets the logic a UI redesign must not break: server/shared

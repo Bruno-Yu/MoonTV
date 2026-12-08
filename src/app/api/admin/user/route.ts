@@ -2,7 +2,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { resolveCaller } from '@/lib/account';
+import { getAccountStore } from '@/lib/account.store';
 import { getConfig } from '@/lib/config';
 import { getStorage } from '@/lib/db';
 import { IStorage } from '@/lib/types';
@@ -33,11 +34,11 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    const caller = await resolveCaller(request);
+    if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
-    const username = authInfo.username;
+    const username = caller.username;
 
     const {
       targetUsername, // 目标用户名
@@ -71,30 +72,30 @@ export async function POST(request: NextRequest) {
     const storage: IStorage | null = getStorage();
 
     // 判定操作者角色
-    let operatorRole: 'owner' | 'admin';
-    if (username === process.env.USERNAME) {
-      operatorRole = 'owner';
-    } else {
-      const userEntry = adminConfig.UserConfig.Users.find(
-        (u) => u.username === username
-      );
-      if (!userEntry || userEntry.role !== 'admin') {
-        return NextResponse.json({ error: '权限不足' }, { status: 401 });
-      }
-      operatorRole = 'admin';
+    if (caller.role !== 'owner' && caller.role !== 'admin') {
+      return NextResponse.json({ error: '权限不足' }, { status: 401 });
     }
+    const operatorRole = caller.role;
+    const store = getAccountStore();
 
     // 查找目标用户条目
     let targetEntry = adminConfig.UserConfig.Users.find(
       (u) => u.username === targetUsername
     );
 
-    if (targetEntry && targetEntry.role === 'owner') {
+    if (
+      (targetEntry && targetEntry.role === 'owner') ||
+      (targetUsername && targetUsername === process.env.USERNAME)
+    ) {
       return NextResponse.json({ error: '无法操作站长' }, { status: 400 });
     }
 
-    // 权限校验逻辑
-    const isTargetAdmin = targetEntry?.role === 'admin';
+    // 权限校验逻辑（D1 模式以 users 表的角色为准）
+    let isTargetAdmin = targetEntry?.role === 'admin';
+    if (store && targetUsername && action !== 'add') {
+      const state = await store.getSessionState(targetUsername);
+      if (state) isTargetAdmin = state.role === 'admin';
+    }
 
     if (action === 'setAllowRegister') {
       if (typeof allowRegister !== 'boolean') {
@@ -149,6 +150,8 @@ export async function POST(request: NextRequest) {
             }
           }
           targetEntry.banned = true;
+          // D1：停用并让现有 session 立即失效
+          if (store) await store.setDisabled(targetUsername!, true);
           break;
         }
         case 'unban': {
@@ -167,6 +170,7 @@ export async function POST(request: NextRequest) {
             }
           }
           targetEntry.banned = false;
+          if (store) await store.setDisabled(targetUsername!, false);
           break;
         }
         case 'setAdmin': {
@@ -176,7 +180,7 @@ export async function POST(request: NextRequest) {
               { status: 404 }
             );
           }
-          if (targetEntry.role === 'admin') {
+          if (isTargetAdmin) {
             return NextResponse.json(
               { error: '该用户已是管理员' },
               { status: 400 }
@@ -189,6 +193,7 @@ export async function POST(request: NextRequest) {
             );
           }
           targetEntry.role = 'admin';
+          if (store) await store.setRole(targetUsername!, 'admin');
           break;
         }
         case 'cancelAdmin': {
@@ -198,7 +203,7 @@ export async function POST(request: NextRequest) {
               { status: 404 }
             );
           }
-          if (targetEntry.role !== 'admin') {
+          if (!isTargetAdmin) {
             return NextResponse.json(
               { error: '目标用户不是管理员' },
               { status: 400 }
@@ -211,6 +216,8 @@ export async function POST(request: NextRequest) {
             );
           }
           targetEntry.role = 'user';
+          // D1：降级后旧 cookie 立即失效，重新登录时拿到新角色
+          if (store) await store.setRole(targetUsername!, 'user');
           break;
         }
         default:

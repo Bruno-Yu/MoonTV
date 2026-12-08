@@ -20,8 +20,30 @@ export function encodeAuthCookie(data: Record<string, unknown>): string {
   return encodeURIComponent(JSON.stringify(data));
 }
 
-/** Cookie value for a database-mode user, signed with PASSWORD. */
+/**
+ * Session cookie (v2, see lib/session.ts) for a database-mode user, signed
+ * with PASSWORD. Built independently of the code under test.
+ */
 export async function userCookie(
+  username: string,
+  secret: string,
+  opts: { sv?: number; iat?: number; exp?: number } = {}
+): Promise<string> {
+  const iat = opts.iat ?? Date.now();
+  const exp = opts.exp ?? iat + 3 * 24 * 3600_000;
+  const sv = opts.sv ?? 0;
+  return encodeAuthCookie({
+    v: 2,
+    username,
+    sv,
+    iat,
+    exp,
+    signature: await hmacHex(`v2|${username}|${sv}|${iat}|${exp}`, secret),
+  });
+}
+
+/** The pre-2026-12 database-mode cookie: HMAC(username, PASSWORD), no expiry. */
+export async function legacyUserCookie(
   username: string,
   secret: string
 ): Promise<string> {

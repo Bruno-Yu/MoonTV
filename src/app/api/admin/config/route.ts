@@ -2,8 +2,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
+import { resolveCaller } from '@/lib/account';
 import { AdminConfigResult } from '@/lib/admin.types';
-import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getConfig } from '@/lib/config';
 
 export const runtime = 'edge';
@@ -19,31 +19,21 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const authInfo = getAuthInfoFromCookie(request);
-  if (!authInfo || !authInfo.username) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  const username = authInfo.username;
-
   try {
-    const config = getConfig();
-    const result: AdminConfigResult = {
-      Role: 'owner',
-      Config: config,
-    };
-    if (username === process.env.USERNAME) {
-      result.Role = 'owner';
-    } else {
-      const user = config.UserConfig.Users.find((u) => u.username === username);
-      if (user && user.role === 'admin') {
-        result.Role = 'admin';
-      } else {
-        return NextResponse.json(
-          { error: '你是管理员吗你就访问？' },
-          { status: 401 }
-        );
-      }
+    const caller = await resolveCaller(request);
+    if (!caller) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+    if (caller.role !== 'owner' && caller.role !== 'admin') {
+      return NextResponse.json(
+        { error: '你是管理员吗你就访问？' },
+        { status: 401 }
+      );
+    }
+    const result: AdminConfigResult = {
+      Role: caller.role,
+      Config: getConfig(),
+    };
 
     return NextResponse.json(result, {
       headers: {

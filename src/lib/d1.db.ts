@@ -1,117 +1,24 @@
 /* eslint-disable no-console, @typescript-eslint/no-explicit-any */
 
-import { getRequestContext } from '@cloudflare/next-on-pages';
-
 import { AdminConfig } from './admin.types';
+import { ensureD1, getD1 } from './d1.schema';
+import { hashPassword, verifyPassword } from './password';
 import { Favorite, IStorage, PlayRecord } from './types';
 
 const SEARCH_HISTORY_LIMIT = 20;
-
-// Module-level flag: schema is created once per isolate lifetime
-let schemaInitialised = false;
-
-// ---------------------------------------------------------------------------
-// HMAC-SHA256 helper (Edge Runtime compatible, same as auth.ts)
-// ---------------------------------------------------------------------------
-async function hmacHex(data: string, secret: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(data));
-  return Array.from(new Uint8Array(sig))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
 
 // ---------------------------------------------------------------------------
 // D1Storage — implements IStorage using Cloudflare D1
 // ---------------------------------------------------------------------------
 export class D1Storage implements IStorage {
-  /**
-   * Get the D1 binding from the current request context.
-   * Uses a dynamic import with webpackIgnore so this module is never bundled
-   * into client chunks (avoids 'server-only' build errors from next-on-pages).
-   * Returns null when called outside a Cloudflare request (e.g. local dev).
-   */
+  /** The D1 binding, or null outside Cloudflare (see d1.schema.ts). */
   private async getDb(): Promise<any | null> {
-    try {
-      const ctx = getRequestContext();
-      const db = (ctx.env as any).moontv_db ?? null;
-      if (!db) {
-        console.error(
-          '[D1] moontv_db binding is missing. ' +
-          'Go to Cloudflare Pages Dashboard → your project → Settings → ' +
-          'Functions → D1 database bindings → Add binding: ' +
-          'Variable name = moontv_db, Database = moontv-db'
-        );
-      }
-      return db;
-    } catch (err) {
-      console.error('[D1] getRequestContext() failed:', err);
-      return null;
-    }
+    return getD1();
   }
 
-  /**
-   * Create all tables if they don't exist yet.
-   * Uses db.batch() with individual prepared statements because D1's exec()
-   * does not reliably support multiple semicolon-separated DDL statements.
-   * Guarded by a module-level flag so DDL runs at most once per isolate.
-   */
+  /** Tables and idempotent migrations, once per isolate (d1.schema.ts). */
   private async ensureSchema(): Promise<void> {
-    if (schemaInitialised) return;
-    const db = await this.getDb();
-    if (!db) {
-      // D1 not accessible (local dev or binding missing) — do NOT set flag
-      // so the next request can retry once the binding is available.
-      return;
-    }
-    await db.batch([
-      db.prepare(`CREATE TABLE IF NOT EXISTS users (
-        username TEXT PRIMARY KEY,
-        password_hash TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      )`),
-      db.prepare(`CREATE TABLE IF NOT EXISTS play_records (
-        rec_key TEXT NOT NULL,
-        username TEXT NOT NULL,
-        title TEXT NOT NULL,
-        source_name TEXT NOT NULL,
-        cover TEXT NOT NULL DEFAULT '',
-        episode_index INTEGER NOT NULL DEFAULT 0,
-        total_episodes INTEGER NOT NULL DEFAULT 0,
-        play_time REAL NOT NULL DEFAULT 0,
-        total_time REAL NOT NULL DEFAULT 0,
-        save_time INTEGER NOT NULL,
-        PRIMARY KEY (username, rec_key)
-      )`),
-      db.prepare(`CREATE TABLE IF NOT EXISTS favorites (
-        fav_key TEXT NOT NULL,
-        username TEXT NOT NULL,
-        title TEXT NOT NULL,
-        source_name TEXT NOT NULL,
-        cover TEXT NOT NULL DEFAULT '',
-        total_episodes INTEGER NOT NULL DEFAULT 0,
-        save_time INTEGER NOT NULL,
-        PRIMARY KEY (username, fav_key)
-      )`),
-      db.prepare(`CREATE TABLE IF NOT EXISTS search_history (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username TEXT NOT NULL,
-        keyword TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-      )`),
-      db.prepare(`CREATE TABLE IF NOT EXISTS admin_config (
-        id INTEGER PRIMARY KEY,
-        config_json TEXT NOT NULL
-      )`),
-    ]);
-    schemaInitialised = true;
+    await ensureD1();
   }
 
   // -------------------------------------------------------------------------
@@ -427,12 +334,13 @@ export class D1Storage implements IStorage {
       await this.ensureSchema();
       const db = await this.getDb();
       if (!db) return;
-      const hash = await hmacHex(password, password);
+      const hash = await hashPassword(password);
+      const now = Date.now();
       await db
         .prepare(
-          'INSERT OR IGNORE INTO users (username, password_hash, created_at) VALUES (?, ?, ?)'
+          'INSERT OR IGNORE INTO users (username, password_hash, created_at, password_changed_at) VALUES (?, ?, ?, ?)'
         )
-        .bind(userName, hash, Date.now())
+        .bind(userName, hash, now, now)
         .run();
     } catch (err) {
       console.warn('[D1] registerUser error:', err);
@@ -451,8 +359,15 @@ export class D1Storage implements IStorage {
         .bind(userName)
         .first();
       if (!row) return false;
-      const hash = await hmacHex(password, password);
-      return row.password_hash === hash;
+      const check = await verifyPassword(password, row.password_hash);
+      if (check.ok && check.needsRehash) {
+        // Transparent upgrade of legacy / weaker hashes on a correct login.
+        await db
+          .prepare('UPDATE users SET password_hash = ? WHERE username = ?')
+          .bind(await hashPassword(password), userName)
+          .run();
+      }
+      return check.ok;
     } catch (err) {
       console.warn('[D1] verifyUser error:', err);
       return false;

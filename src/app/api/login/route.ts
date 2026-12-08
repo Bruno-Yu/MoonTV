@@ -1,8 +1,17 @@
 /* eslint-disable no-console,@typescript-eslint/no-explicit-any */
 import { NextRequest, NextResponse } from 'next/server';
 
+import { getAccountStore } from '@/lib/account.store';
+import { getClientIp } from '@/lib/client-ip';
 import { getConfig } from '@/lib/config';
 import { db } from '@/lib/db';
+import { ipKey, userKey } from '@/lib/login-throttle';
+import { constantTimeEqualStr } from '@/lib/password';
+import {
+  cookieMaxAge,
+  createSessionCookie,
+  sessionCookieOptions,
+} from '@/lib/session';
 
 export const runtime = 'edge';
 
@@ -29,29 +38,36 @@ async function generateSignature(
     .join('');
 }
 
-// 生成认证 Cookie 值
-async function generateAuthCookie(
-  username?: string,
-  password?: string
-): Promise<string> {
-  const authData: any = {};
-
-  if (STORAGE_TYPE === 'localstorage' && password) {
-    // localStorage 模式：存 HMAC 签名，不存明文密码
-    const signature = await generateSignature(password, password);
-    authData.signature = signature;
-    authData.timestamp = Date.now();
-  } else if (username && process.env.PASSWORD) {
-    // 数据库模式：用密码签名用户名
-    authData.username = username;
-    authData.signature = await generateSignature(
-      username,
-      process.env.PASSWORD
-    );
-    authData.timestamp = Date.now();
-  }
-
+// localStorage 模式的认证 Cookie：存 HMAC 签名，不存明文密码
+async function generateAuthCookie(password: string): Promise<string> {
+  const authData: any = {
+    signature: await generateSignature(password, password),
+    timestamp: Date.now(),
+  };
   return encodeURIComponent(JSON.stringify(authData));
+}
+
+// 数据库模式：带 session 版本与过期时间的签名 cookie（见 lib/session.ts）
+async function sessionResponse(
+  username: string,
+  sessionVersion: number
+): Promise<NextResponse> {
+  const response = NextResponse.json({ ok: true });
+  const value = await createSessionCookie(username, sessionVersion);
+  response.cookies.set(
+    'auth',
+    value,
+    sessionCookieOptions(cookieMaxAge(value))
+  );
+  return response;
+}
+
+function lockedOut(seconds: number): NextResponse {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  return NextResponse.json(
+    { error: `登入失敗次數過多，請 ${minutes} 分鐘後再試。` },
+    { status: 429, headers: { 'Retry-After': String(seconds) } }
+  );
 }
 
 // 设置安全 Cookie 的公共选项
@@ -99,7 +115,7 @@ export async function POST(req: NextRequest) {
       }
 
       const response = NextResponse.json({ ok: true });
-      const cookieValue = await generateAuthCookie(undefined, password);
+      const cookieValue = await generateAuthCookie(password);
       response.cookies.set('auth', cookieValue, cookieOptions(expires));
       return response;
     }
@@ -114,38 +130,52 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '密码不能为空' }, { status: 400 });
     }
 
-    // 站长账号（环境变量配置）
-    if (
-      username === process.env.USERNAME &&
-      password === process.env.PASSWORD
-    ) {
-      const response = NextResponse.json({ ok: true });
-      const cookieValue = await generateAuthCookie(username, password);
-      response.cookies.set('auth', cookieValue, cookieOptions(expires));
-      return response;
-    } else if (username === process.env.USERNAME) {
-      return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 });
-    }
+    const store = getAccountStore();
+    const keys = [userKey(username), ipKey(getClientIp(req))];
 
-    const config = getConfig();
-    const user = config.UserConfig.Users.find((u) => u.username === username);
-    if (user && user.banned) {
-      return NextResponse.json({ error: '用户被封禁' }, { status: 401 });
+    // D1 模式：跨 isolate 的失败次数锁定（在验证密码之前）
+    if (store) {
+      const wait = await store.lockedFor(keys);
+      if (wait > 0) return lockedOut(wait);
+    }
+    const failed = async () => {
+      if (store) await store.recordFailure(keys);
+      return NextResponse.json({ error: '用户名或密码错误' }, { status: 401 });
+    };
+
+    // 站长账号（环境变量配置），常数时间比较
+    if (username === process.env.USERNAME) {
+      const envPassword = process.env.PASSWORD || '';
+      if (!envPassword || !constantTimeEqualStr(password, envPassword)) {
+        return failed();
+      }
+      if (store) await store.clearThrottle(keys[0]);
+      return sessionResponse(username, 0);
     }
 
     try {
       const pass = await db.verifyUser(username, password);
-      if (!pass) {
-        return NextResponse.json(
-          { error: '用户名或密码错误' },
-          { status: 401 }
-        );
-      }
+      if (!pass) return failed();
 
-      const response = NextResponse.json({ ok: true });
-      const cookieValue = await generateAuthCookie(username, password);
-      response.cookies.set('auth', cookieValue, cookieOptions(expires));
-      return response;
+      let sessionVersion = 0;
+      if (store) {
+        const state = await store.getSessionState(username, true);
+        if (!state || state.disabled) {
+          return NextResponse.json({ error: '帳號已停用' }, { status: 403 });
+        }
+        sessionVersion = state.sessionVersion;
+        await store.clearThrottle(keys[0]);
+        await store.touchLogin(username);
+      } else {
+        const config = getConfig();
+        const user = config.UserConfig.Users.find(
+          (u) => u.username === username
+        );
+        if (user && user.banned) {
+          return NextResponse.json({ error: '用户被封禁' }, { status: 401 });
+        }
+      }
+      return sessionResponse(username, sessionVersion);
     } catch (err) {
       console.error('数据库验证失败', err);
       return NextResponse.json({ error: '数据库错误' }, { status: 500 });

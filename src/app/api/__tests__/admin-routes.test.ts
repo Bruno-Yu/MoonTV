@@ -5,8 +5,7 @@
 // permission rules (owner > admin > user) and the effect of each action on
 // the shared config — and on search — must survive the admin UI redesign.
 import { App, cleanupApp, loadApp } from '@/test-utils/app';
-import { request } from '@/test-utils/auth-cookie';
-import { encodeAuthCookie } from '@/test-utils/auth-cookie';
+import { request, userCookie } from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
 
 jest.mock(
@@ -25,9 +24,9 @@ afterEach(() => {
   cleanupApp();
 });
 
-// The middleware verifies signatures before these routes run; the routes
-// themselves only read the username.
-const as = (username: string) => encodeAuthCookie({ username, signature: 's' });
+// Admin routes verify the session cookie themselves (not only the
+// middleware), so callers need a properly signed one.
+const as = (username: string) => userCookie(username, 'site-secret');
 
 let app: App;
 beforeEach(async () => {
@@ -47,7 +46,7 @@ async function post(path: string, user: string | undefined, body: unknown) {
   const res = await app.route(path).POST(
     request(`/api/${path}`, {
       method: 'POST',
-      cookie: user ? as(user) : undefined,
+      cookie: user ? await as(user) : undefined,
       body,
     })
   );
@@ -60,13 +59,13 @@ describe('localstorage mode', () => {
     for (const path of ['admin/site', 'admin/source', 'admin/user']) {
       const res = await local
         .route(path)
-        .POST(request(`/api/${path}`, { cookie: as('boss'), body: {} }));
+        .POST(request(`/api/${path}`, { cookie: await as('boss'), body: {} }));
       expect(res.status).toBe(400);
     }
     for (const path of ['admin/config', 'admin/reset']) {
       const res = await local
         .route(path)
-        .GET(request(`/api/${path}`, { cookie: as('boss') }));
+        .GET(request(`/api/${path}`, { cookie: await as('boss') }));
       expect(res.status).toBe(400);
     }
   });
@@ -74,11 +73,11 @@ describe('localstorage mode', () => {
 
 describe('GET /api/admin/config', () => {
   const get = async (user?: string) => {
-    const res = await app
-      .route('admin/config')
-      .GET(
-        request('/api/admin/config', { cookie: user ? as(user) : undefined })
-      );
+    const res = await app.route('admin/config').GET(
+      request('/api/admin/config', {
+        cookie: user ? await as(user) : undefined,
+      })
+    );
     return { status: res.status, body: await res.json(), res };
   };
 
@@ -368,10 +367,10 @@ describe('POST /api/admin/user', () => {
 });
 
 describe('GET /api/admin/reset', () => {
-  const reset = (user: string) =>
+  const reset = async (user: string) =>
     app
       .route('admin/reset')
-      .GET(request('/api/admin/reset', { cookie: as(user) }));
+      .GET(request('/api/admin/reset', { cookie: await as(user) }));
 
   it('only the owner can reset; reset restores config.json defaults', async () => {
     cfg().SourceConfig[0].disabled = true;
