@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
         { status: 400 }
       );
     }
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

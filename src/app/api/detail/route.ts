@@ -1,11 +1,16 @@
 import { NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import {
+  ensureConfigLoaded,
+  getAvailableApiSites,
+  getCacheTime,
+} from '@/lib/config';
 import { getDetailFromApi } from '@/lib/downstream';
 
 export const runtime = 'edge';
 
 export async function GET(request: Request) {
+  await ensureConfigLoaded();
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id');
   const sourceCode = searchParams.get('source');

@@ -4,11 +4,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { resolveCaller } from '@/lib/account';
 import { AdminConfigResult } from '@/lib/admin.types';
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
 
 export const runtime = 'edge';
 
 export async function GET(request: NextRequest) {
+  await ensureConfigLoaded();
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') {
     return NextResponse.json(
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }

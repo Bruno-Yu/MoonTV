@@ -4,6 +4,7 @@ import { LoaderCircle, LockKeyhole } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 
+import { safeRedirect } from '@/lib/safe-redirect';
 import { Zh } from '@/lib/zh-display';
 
 import { useSite } from '@/components/SiteProvider';
@@ -19,10 +20,13 @@ function LoginPageClient() {
 
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   const shouldAskUsername = storageType !== 'localstorage';
-  const enableRegister = process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true';
+  // D1 mode: accounts are created only through invite links
+  const enableRegister =
+    process.env.NEXT_PUBLIC_ENABLE_REGISTER === 'true' &&
+    storageType !== 'cloudflare-d1';
 
   const redirectAfterSuccess = () => {
-    router.replace(searchParams.get('redirect') || '/');
+    router.replace(safeRedirect(searchParams.get('redirect')));
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {

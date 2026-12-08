@@ -2,7 +2,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getAuthInfoFromCookie } from '@/lib/auth';
+import { requireUsername } from '@/lib/account';
 import { db } from '@/lib/db';
 import { PlayRecord } from '@/lib/types';
 
@@ -11,12 +11,13 @@ export const runtime = 'edge';
 export async function GET(request: NextRequest) {
   try {
     // 从 cookie 获取用户信息
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    // 验证签名、过期与 session 版本（不只依赖 middleware）
+    const username = await requireUsername(request);
+    if (!username) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const records = await db.getAllPlayRecords(authInfo.username);
+    const records = await db.getAllPlayRecords(username);
     return NextResponse.json(records, { status: 200 });
   } catch (err) {
     console.error('获取播放记录失败', err);
@@ -30,8 +31,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // 从 cookie 获取用户信息
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    // 验证签名、过期与 session 版本（不只依赖 middleware）
+    const username = await requireUsername(request);
+    if (!username) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
@@ -74,7 +76,7 @@ export async function POST(request: NextRequest) {
       save_time: record.save_time,
     };
 
-    await db.savePlayRecord(authInfo.username, source, id, recordWithoutUserId);
+    await db.savePlayRecord(username, source, id, recordWithoutUserId);
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (err) {
@@ -89,12 +91,12 @@ export async function POST(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   try {
     // 从 cookie 获取用户信息
-    const authInfo = getAuthInfoFromCookie(request);
-    if (!authInfo || !authInfo.username) {
+    // 验证签名、过期与 session 版本（不只依赖 middleware）
+    const username = await requireUsername(request);
+    if (!username) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const username = authInfo.username;
     const { searchParams } = new URL(request.url);
     const key = searchParams.get('key');
 

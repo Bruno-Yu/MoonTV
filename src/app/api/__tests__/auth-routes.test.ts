@@ -10,6 +10,7 @@ import {
   encodeAuthCookie,
   hmacHex,
   request,
+  TEST_SESSION_SECRET,
   userCookie,
 } from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
@@ -149,7 +150,7 @@ describe('database mode', () => {
     // v2 session: signed over user, session version, issue and expiry time
     expect(p).toMatchObject({ v: 2, username: 'boss', sv: 0 });
     expect(p.signature).toBe(
-      await hmacHex(`v2|boss|0|${p.iat}|${p.exp}`, 'site-secret')
+      await hmacHex(`v2|boss|0|${p.iat}|${p.exp}`, TEST_SESSION_SECRET)
     );
     expect(p.exp - p.iat).toBe(3 * 24 * 3600_000);
     expect(await passes(app, c.value, '/api/favorites')).toBe(true);
@@ -216,7 +217,9 @@ describe('database mode', () => {
   });
 
   it('refuses registration when it is turned off', async () => {
-    app.config.getConfig().UserConfig.AllowRegister = false;
+    const cfg = app.config.getConfig();
+    cfg.UserConfig.AllowRegister = false;
+    app.redis!.strings.set('admin:config', JSON.stringify(cfg));
     const res = await post(app, 'register', { username: 'a', password: 'b' });
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('当前未开放注册');
@@ -252,17 +255,13 @@ describe('database mode', () => {
       (
         await app.route('auth/me').GET(request('/api/auth/me', { cookie }))
       ).json();
-    expect(await me(await userCookie('boss', 'site-secret'))).toEqual({
+    expect(await me(await userCookie('boss'))).toEqual({
       authenticated: true,
       username: 'boss',
       role: 'owner',
     });
-    expect((await me(await userCookie('ann', 'site-secret'))).role).toBe(
-      'admin'
-    );
-    expect((await me(await userCookie('someone', 'site-secret'))).role).toBe(
-      'user'
-    );
+    expect((await me(await userCookie('ann'))).role).toBe('admin');
+    expect((await me(await userCookie('someone'))).role).toBe('user');
   });
 
   // Regression (R4, fixed 2026-12-06): /api/auth/me skips the middleware
@@ -288,9 +287,7 @@ describe('database mode', () => {
       expect(await me(cookie)).toEqual({ authenticated: false });
     }
     // a valid signature for one user cannot be reused for another
-    const real = JSON.parse(
-      decodeURIComponent(await userCookie('uma', 'site-secret'))
-    );
+    const real = JSON.parse(decodeURIComponent(await userCookie('uma')));
     expect(await me(encodeAuthCookie({ ...real, username: 'boss' }))).toEqual({
       authenticated: false,
     });

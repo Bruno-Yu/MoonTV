@@ -3,10 +3,14 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getAccountStore } from '@/lib/account.store';
 import { getClientIp } from '@/lib/client-ip';
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
 import { db } from '@/lib/db';
 import { ipKey, userKey } from '@/lib/login-throttle';
-import { constantTimeEqualStr } from '@/lib/password';
+import {
+  MAX_LOGIN_USERNAME_LENGTH,
+  MAX_PASSWORD_LENGTH,
+} from '@/lib/account-policy';
+import { constantTimeEqualStr, dummyPasswordWork } from '@/lib/password';
 import {
   cookieMaxAge,
   createSessionCookie,
@@ -82,6 +86,7 @@ function cookieOptions(expires: Date) {
 }
 
 export async function POST(req: NextRequest) {
+  await ensureConfigLoaded();
   try {
     const expires = new Date();
     expires.setDate(expires.getDate() + 7);
@@ -129,10 +134,17 @@ export async function POST(req: NextRequest) {
     if (!password || typeof password !== 'string') {
       return NextResponse.json({ error: '密码不能为空' }, { status: 400 });
     }
+    if (
+      username.length > MAX_LOGIN_USERNAME_LENGTH ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return NextResponse.json({ error: '用户名或密码错误' }, { status: 400 });
+    }
 
     const store = getAccountStore();
     const ip = getClientIp(req);
-    const keys = [userKey(username), ipKey(ip)];
+    // strict lock per (username, IP), looser cap per IP
+    const keys = [userKey(username, ip), ipKey(ip)];
 
     // D1 模式：登录历史（成功/失败、IP、UA），保留 90 天
     const log = async (success: boolean, reason: string) => {
@@ -164,13 +176,20 @@ export async function POST(req: NextRequest) {
 
     // 站长账号（环境变量配置），常数时间比较
     if (username === process.env.USERNAME) {
+      // Same PBKDF2 cost as an account login, so timing does not single out
+      // the owner's name.
+      await dummyPasswordWork(password);
       const envPassword = process.env.PASSWORD || '';
       if (!envPassword || !constantTimeEqualStr(password, envPassword)) {
         return failed();
       }
-      if (store) await store.clearThrottle(keys[0]);
+      let ownerVersion = 0;
+      if (store) {
+        await store.clearThrottle(keys[0]);
+        ownerVersion = await store.getOwnerSessionVersion(true);
+      }
       await log(true, 'ok');
-      return sessionResponse(username, 0);
+      return sessionResponse(username, ownerVersion);
     }
 
     try {

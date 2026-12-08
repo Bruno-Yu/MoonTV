@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-import { getCacheTime } from '@/lib/config';
+import { ensureConfigLoaded, getCacheTime } from '@/lib/config';
 import {
   fetchAlternativePosterUrl,
   isDoubanImageUrl,
@@ -51,6 +51,7 @@ async function fetchDoubanData(url: string): Promise<DoubanApiResponse> {
 }
 
 export async function GET(request: Request) {
+  await ensureConfigLoaded();
   const { searchParams } = new URL(request.url);
 
   // 获取参数

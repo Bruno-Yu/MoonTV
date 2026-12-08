@@ -39,7 +39,11 @@ export default function InviteClient({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/invite?token=${encodeURIComponent(token)}`)
+    fetch('/api/invite', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'status', token }),
+    })
       .then((r) => r.json())
       .then((d: { status?: Status; expiresAt?: number }) => {
         setStatus(d.status ?? 'invalid');

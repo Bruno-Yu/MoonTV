@@ -2,7 +2,7 @@
 
 import { AdminConfig } from './admin.types';
 import { ensureD1, getD1 } from './d1.schema';
-import { hashPassword, verifyPassword } from './password';
+import { dummyPasswordWork, hashPassword, verifyPassword } from './password';
 import { Favorite, IStorage, PlayRecord } from './types';
 
 const SEARCH_HISTORY_LIMIT = 20;
@@ -353,15 +353,18 @@ export class D1Storage implements IStorage {
       const db = await this.getDb();
       if (!db) return false;
       const row = await db
-        .prepare(
-          'SELECT password_hash FROM users WHERE username = ?'
-        )
+        .prepare('SELECT password_hash, disabled FROM users WHERE username = ?')
         .bind(userName)
         .first();
-      if (!row) return false;
+      if (!row) {
+        // Same PBKDF2 cost as a real account: timing must not reveal names.
+        await dummyPasswordWork(password);
+        return false;
+      }
       const check = await verifyPassword(password, row.password_hash);
-      if (check.ok && check.needsRehash) {
-        // Transparent upgrade of legacy / weaker hashes on a correct login.
+      if (check.ok && check.needsRehash && Number(row.disabled) !== 1) {
+        // Transparent upgrade of legacy / weaker hashes on a correct login
+        // (not for disabled accounts, which cannot log in anyway).
         await db
           .prepare('UPDATE users SET password_hash = ? WHERE username = ?')
           .bind(await hashPassword(password), userName)

@@ -28,16 +28,28 @@
 4. 朋友打開連結 → 先通過 Cloudflare Access（Email 驗證碼）→ 設定使用者名稱與密碼 → 自動登入。連結用過就失效。
 5. 之後在「帳號管理」可以看到他的上次登入；不想讓他用了就「停用」或「刪除」，並從 Access 移除 Email。
 
-開放註冊維持關閉，沒有邀請連結不能自己註冊。
+D1 模式下 `/api/register` 永久關閉，管理頁也沒有「開放註冊」開關，沒有邀請連結就不能建立帳號。
 
 ## 登入保護
 
 - 密碼：PBKDF2-SHA256、每人隨機 salt、100,000 次（Workers 上限）。舊帳號在下次登入時自動升級。
 - 登入狀態：閒置 3 天登出，使用中每天自動延長，最長 30 天要重新輸入密碼。
-- 同一帳號 15 分鐘內錯 5 次、同一 IP 錯 20 次會暫時鎖定（1 分鐘起，每次加倍，最長 60 分鐘）。
+- 登入 cookie 用伺服器自動產生的 256-bit 金鑰簽章（存在 D1 的 `server_secrets`），**跟站長密碼無關**，Bruno 不用設定任何東西。要讓所有人登出：刪掉那一列（`DELETE FROM server_secrets WHERE name = 'session_hmac_v1'`），伺服器會自己產生新的。也可以改用環境變數 `SESSION_SECRET`（至少 32 字元）。
+- 「登出」會讓這個帳號在**所有裝置**登出（伺服器端撤銷），不只是這台瀏覽器。
+- 鎖定：同一帳號**從同一個 IP** 15 分鐘內錯 5 次，或同一個 IP 錯 20 次，會暫時鎖定（1 分鐘起，每次加倍，最長 60 分鐘）。朋友猜錯站長密碼只會鎖住他自己的 IP，站長從別的地方還是能登入。IP 只看 Cloudflare 的 `CF-Connecting-IP`。
+- 站長的名字（不分大小寫、全半形）不能被別人拿去註冊。
+- 改變資料的請求如果來自別的網站（`Origin`／`Sec-Fetch-Site`），一律拒絕。
 
 ## 部署時會發生什麼
 
 - 不需要手動跑 SQL。第一個請求會自動加欄位、建新表（`src/lib/d1.schema.ts`，可重複執行）。
 - 部署後**所有人（包含站長）都要重新登入一次**：舊格式的登入 cookie 不再被接受。
-- 想先手動跑的話：`migrations/0001_account_security.sql`、`migrations/0002_account_management.sql`。
+- 想先手動跑的話：`migrations/0001_account_security.sql`、`0002_account_management.sql`、`0003_account_hardening.sql`（0001 的資料回填有 `schema_meta` 保護，重跑不會蓋掉之後的變更）。
+
+## 回退（rollback）
+
+**部署前一定要先備份 D1**：`npx wrangler d1 export moontv-db --remote --output=moontv-backup.sql`。
+
+- 只回退程式、不還原 D1：新增的欄位和表，舊程式會忽略；但已經登入過的使用者，密碼雜湊已升級成 PBKDF2，舊程式驗證不了。舊版（origin/main）**沒有**「重設密碼」，也不讀 `users.disabled`、`users.role`（改看 admin_config），所以這些人只能等還原備份，或由你手動跑 SQL 把 `password_hash` 換回舊格式（HMAC(密碼, 密碼) 的十六進位值）。
+- 最乾淨的回退：程式回退後，用部署前的備份還原 D1（部署後新增的帳號、紀錄會一起消失）。
+- 回退後所有人都要重新登入一次（舊程式不認新格式的 cookie）。

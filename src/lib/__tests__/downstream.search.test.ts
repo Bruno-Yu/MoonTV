@@ -7,10 +7,7 @@
 // as a whole array, the API returned objects like {"0": {...}} without a
 // title, and the search page crashed on `a.title.includes(...)` and showed
 // nothing.
-import {
-  isSearchResultRelevant,
-  searchFromApi,
-} from '@/lib/downstream';
+import { isSearchResultRelevant, searchFromApi } from '@/lib/downstream';
 
 // Only available on Cloudflare (next.config.js stubs it for non-Edge builds).
 jest.mock(

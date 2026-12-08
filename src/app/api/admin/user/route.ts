@@ -8,11 +8,11 @@ import {
   authorizeGlobal,
   authorizeTarget,
   Decision,
-  MIN_PASSWORD_LENGTH,
+  looksLikeOwner,
   TargetAction,
-  USERNAME_RE,
+  validateNewAccount,
 } from '@/lib/account-policy';
-import { getConfig } from '@/lib/config';
+import { ensureConfigLoaded, getConfig } from '@/lib/config';
 import { getStorage } from '@/lib/db';
 import { randomToken } from '@/lib/password';
 import { IStorage } from '@/lib/types';
@@ -68,13 +68,14 @@ function generatePassword(): string {
 
 /** GET：账号列表（站长与管理员） */
 export async function GET(request: NextRequest) {
+  await ensureConfigLoaded({ fresh: true });
   if (
     (process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage') === 'localstorage'
   ) {
     return localstorageRefused();
   }
   try {
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -120,13 +121,14 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  await ensureConfigLoaded({ fresh: true });
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') return localstorageRefused();
 
   try {
     const body = await request.json();
 
-    const caller = await resolveCaller(request);
+    const caller = await resolveCaller(request, { fresh: true });
     if (!caller) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
@@ -143,6 +145,11 @@ export async function POST(request: NextRequest) {
       action?: Action;
     };
 
+    // 一般成员在查询任何目标之前就拒绝：回应与目标是否存在无关（防枚举）
+    if (caller.role !== 'owner' && caller.role !== 'admin') {
+      return NextResponse.json({ error: '权限不足' }, { status: 403 });
+    }
+
     if (!action || !ACTIONS.includes(action)) {
       return NextResponse.json({ error: '参数格式错误' }, { status: 400 });
     }
@@ -152,6 +159,13 @@ export async function POST(request: NextRequest) {
     const store = getAccountStore();
 
     if (action === 'setAllowRegister') {
+      // D1 模式以邀请连结取代开放注册，不能再打开
+      if (store) {
+        return NextResponse.json(
+          { error: '已改用邀请连结，开放注册无法开启' },
+          { status: 400 }
+        );
+      }
       const d = authorizeGlobal(caller.role, 'addUser');
       if (!d.ok) return fail(d);
       if (typeof allowRegister !== 'boolean') {
@@ -175,7 +189,7 @@ export async function POST(request: NextRequest) {
       if (!d.ok) return fail(d);
       if (
         targetEntry ||
-        targetUsername === process.env.USERNAME ||
+        looksLikeOwner(targetUsername) ||
         (store && (await store.getSessionState(targetUsername, true)))
       ) {
         return NextResponse.json({ error: '用户已存在' }, { status: 400 });
@@ -186,22 +200,19 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+      if (typeof targetPassword !== 'string') {
+        return NextResponse.json({ error: '参数格式错误' }, { status: 400 });
+      }
       if (store) {
         // D1 模式套用与邀请注册相同的规则
-        if (!USERNAME_RE.test(targetUsername)) {
-          return NextResponse.json(
-            { error: '用户名需为 2–32 个字，只能包含文字、数字、_ . -' },
-            { status: 400 }
-          );
-        }
-        if (targetPassword.length < MIN_PASSWORD_LENGTH) {
-          return NextResponse.json(
-            { error: `密码至少 ${MIN_PASSWORD_LENGTH} 个字符` },
-            { status: 400 }
-          );
+        const invalid = validateNewAccount(targetUsername, targetPassword);
+        if (invalid) {
+          return NextResponse.json({ error: invalid }, { status: 400 });
         }
       }
       await storage.registerUser(targetUsername, targetPassword);
+      // the existence check above cached "no such user"; drop it
+      store?.forget(targetUsername);
       adminConfig.UserConfig.Users.push({
         username: targetUsername,
         role: 'user',

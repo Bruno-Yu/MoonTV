@@ -3,7 +3,8 @@
  *
  * Cookie `auth` = URI-encoded JSON
  *   { v: 2, username, sv, iat, exp, signature }
- * signature = HMAC-SHA256(`v2|username|sv|iat|exp`, PASSWORD)
+ * signature = HMAC-SHA256(`v2|username|sv|iat|exp`, session secret)
+ * The secret is never the owner's PASSWORD (see session-secret.ts).
  *
  * - sv: the user's session_version in D1 when the cookie was issued. Ban,
  *   delete, role change, password change and "force sign-out" increment it,
@@ -19,14 +20,15 @@
  * bounds a copied cookie even on an active device. Revocation no longer
  * depends on expiry (session version), so these limits only bound exposure.
  *
- * Owner (USERNAME/PASSWORD env) has no users row: sv is always 0; changing
- * the PASSWORD env var invalidates every cookie, including the owner's.
+ * Owner (USERNAME/PASSWORD env) has no users row; in D1 mode their session
+ * version is kept in schema_meta so logout can revoke their sessions too.
  */
 
 import { NextRequest } from 'next/server';
 
 import { getAccountStore, Role } from './account.store';
 import { getAuthInfoFromCookie, verifySignature } from './auth';
+import { getSessionSecret } from './session-secret';
 
 export const SESSION_TTL_MS = 3 * 24 * 3600_000;
 export const RENEW_AFTER_MS = 24 * 3600_000;
@@ -47,8 +49,8 @@ export interface AuthenticatedUser {
   renewedCookie?: string;
 }
 
-function signingKey(): string {
-  return process.env.PASSWORD || '';
+function signingKey(): Promise<string> {
+  return getSessionSecret();
 }
 
 function payloadString(p: SessionPayload): string {
@@ -78,7 +80,7 @@ export async function createSessionCookie(
 ): Promise<string> {
   const exp = Math.min(now + SESSION_TTL_MS, iat + ABSOLUTE_MAX_MS);
   const p: SessionPayload = { username, sv, iat, exp };
-  const signature = await hmacHex(payloadString(p), signingKey());
+  const signature = await hmacHex(payloadString(p), await signingKey());
   return encodeURIComponent(JSON.stringify({ v: 2, ...p, signature }));
 }
 
@@ -121,7 +123,9 @@ export async function readSession(
     iat: iat as number,
     exp: exp as number,
   };
-  if (!(await verifySignature(payloadString(p), signature, signingKey()))) {
+  if (
+    !(await verifySignature(payloadString(p), signature, await signingKey()))
+  ) {
     return null;
   }
   if (p.exp <= now || now - p.iat > ABSOLUTE_MAX_MS) return null;
@@ -134,18 +138,22 @@ export async function readSession(
  */
 export async function authenticate(
   request: NextRequest,
-  now = Date.now()
+  now = Date.now(),
+  opts: { fresh?: boolean } = {}
 ): Promise<AuthenticatedUser | null> {
   const p = await readSession(request, now);
   if (!p) return null;
 
   let role: Role | null = null;
+  const store = getAccountStore();
   if (p.username === process.env.USERNAME) {
+    if (store && (await store.getOwnerSessionVersion(opts.fresh)) !== p.sv) {
+      return null;
+    }
     role = 'owner';
   } else {
-    const store = getAccountStore();
     if (store) {
-      const state = await store.getSessionState(p.username);
+      const state = await store.getSessionState(p.username, opts.fresh);
       if (!state || state.disabled || state.sessionVersion !== p.sv) {
         return null;
       }

@@ -98,3 +98,12 @@ CREATE TABLE IF NOT EXISTS login_events (
 );
 CREATE INDEX IF NOT EXISTS login_events_at ON login_events (at);
 CREATE INDEX IF NOT EXISTS login_events_user_at ON login_events (username, at);
+
+-- Server-generated secrets. session_hmac_v1 = 256-bit key that signs session
+-- cookies (unless SESSION_SECRET is set). Never returned by any API.
+-- Deleting the row signs everyone out; a new one is generated.
+CREATE TABLE IF NOT EXISTS server_secrets (
+  name TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);

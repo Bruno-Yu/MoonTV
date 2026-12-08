@@ -15,6 +15,7 @@ import {
   hmacHex,
   legacyUserCookie,
   request,
+  TEST_SESSION_SECRET,
   userCookie,
 } from '@/test-utils/auth-cookie';
 import { restoreEnvAfterEach } from '@/test-utils/env';
@@ -81,7 +82,7 @@ async function adminAction(app: App, body: Record<string, unknown>) {
   const res = await app.route('admin/user').POST(
     request('/api/admin/user', {
       method: 'POST',
-      cookie: await userCookie('boss', SECRET),
+      cookie: await userCookie('boss', TEST_SESSION_SECRET),
       body,
     })
   );
@@ -151,7 +152,7 @@ describe('revocation takes effect on the next request', () => {
 
   it('ban: the existing cookie is rejected, in this and in another isolate', async () => {
     const other = await isolate(d1);
-    expect(await passes(other, cookie)).toBe(true); // other isolate caches state
+    expect(await passes(other, cookie)).toBe(true); // other isolate saw it valid
 
     expect(
       await adminAction(app, { action: 'ban', targetUsername: 'fay' })
@@ -159,9 +160,8 @@ describe('revocation takes effect on the next request', () => {
     expect(await passes(app, cookie)).toBe(false);
     expect(row('fay').disabled).toBe(1);
 
-    // the other isolate sees it once its short state cache (5 s) expires
-    const now = Date.now();
-    jest.spyOn(Date, 'now').mockReturnValue(now + 5_001);
+    // the other isolate (or another route's module copy) rejects it on the
+    // very next request: no state cache to wait out
     expect(await passes(other, cookie)).toBe(false);
     // and the banned user cannot log in again
     expect((await login(other, 'fay', 'popcorn-42')).status).toBe(403);
@@ -246,12 +246,12 @@ describe('session cookies', () => {
 
   it('rejects an expired cookie and one past the 30-day absolute limit', async () => {
     const now = Date.now();
-    const expired = await userCookie('boss', SECRET, {
+    const expired = await userCookie('boss', TEST_SESSION_SECRET, {
       iat: now - 4 * 864e5,
       exp: now - 1,
     });
     expect(await passes(app, expired)).toBe(false);
-    const ancient = await userCookie('boss', SECRET, {
+    const ancient = await userCookie('boss', TEST_SESSION_SECRET, {
       iat: now - 31 * 864e5,
       exp: now + 864e5,
     });
@@ -270,14 +270,14 @@ describe('session cookies', () => {
 
   it('slides: a day-old session is renewed for another 3 days, a fresh one is not', async () => {
     const now = Date.now();
-    const fresh = await userCookie('boss', SECRET, {
+    const fresh = await userCookie('boss', TEST_SESSION_SECRET, {
       iat: now - 1000,
       exp: now - 1000 + 3 * 864e5,
     });
     const res1 = await app.middleware(request('/', { cookie: fresh }));
     expect(res1.headers.get('set-cookie')).toBeNull();
 
-    const dayOld = await userCookie('boss', SECRET, {
+    const dayOld = await userCookie('boss', TEST_SESSION_SECRET, {
       iat: now - 25 * 3600e3,
       exp: now - 25 * 3600e3 + 3 * 864e5,
     });
@@ -291,39 +291,35 @@ describe('session cookies', () => {
 });
 
 describe('login throttling (D1, shared by isolates)', () => {
-  it('locks a username after 5 failures, even for the right password, and backs off', async () => {
+  it('locks a username from one IP after 5 failures, even for the right password, and backs off', async () => {
     const t0 = Date.now();
     const clock = jest.spyOn(Date, 'now').mockReturnValue(t0);
+    const IP = '203.0.113.7';
     for (let i = 0; i < 5; i++) {
       // a new isolate per attempt: the in-memory limiter cannot help here
-      expect(
-        (await login(await isolate(d1), 'fay', 'nope', `203.0.113.${i}`)).status
-      ).toBe(401);
+      expect((await login(await isolate(d1), 'fay', 'nope', IP)).status).toBe(
+        401
+      );
     }
-    const locked = await login(
-      await isolate(d1),
-      'fay',
-      'popcorn-42',
-      '203.0.113.99'
-    );
+    const locked = await login(await isolate(d1), 'fay', 'popcorn-42', IP);
     expect(locked.status).toBe(429);
     expect(Number(locked.res.headers.get('retry-after'))).toBe(60);
     expect((await locked.res.json()).error).toMatch(/分鐘後再試/);
 
     // after the 1-minute lock another failure locks for 2 minutes
     clock.mockReturnValue(t0 + 61_000);
-    expect((await login(app, 'fay', 'nope', '203.0.113.50')).status).toBe(401);
-    const again = await login(app, 'fay', 'popcorn-42', '203.0.113.51');
+    expect((await login(app, 'fay', 'nope', IP)).status).toBe(401);
+    const again = await login(app, 'fay', 'popcorn-42', IP);
     expect(again.status).toBe(429);
     expect(Number(again.res.headers.get('retry-after'))).toBe(120);
 
     // once that passes, the right password works and clears the counter
     clock.mockReturnValue(t0 + 61_000 + 121_000);
-    expect((await login(app, 'fay', 'popcorn-42', '203.0.113.52')).status).toBe(
-      200
-    );
+    expect((await login(app, 'fay', 'popcorn-42', IP)).status).toBe(200);
     expect(
-      d1.query("SELECT * FROM auth_throttle WHERE throttle_key = 'user:fay'")
+      d1.query('SELECT * FROM auth_throttle WHERE throttle_key = ?', [
+        `user:fay|ip:${IP}`,
+      ])
     ).toEqual([]);
   });
 
@@ -343,9 +339,9 @@ describe('login throttling (D1, shared by isolates)', () => {
 
   it('also protects the owner account', async () => {
     for (let i = 0; i < 5; i++) {
-      await login(await isolate(d1), 'boss', 'guess', `198.18.0.${i}`);
+      await login(await isolate(d1), 'boss', 'guess', '198.18.0.1');
     }
-    expect((await login(app, 'boss', SECRET, '198.18.0.77')).status).toBe(429);
+    expect((await login(app, 'boss', SECRET, '198.18.0.1')).status).toBe(429);
   });
 
   it('failures spread out more than 15 minutes apart do not add up', async () => {
@@ -353,7 +349,7 @@ describe('login throttling (D1, shared by isolates)', () => {
     const clock = jest.spyOn(Date, 'now');
     for (let i = 0; i < 6; i++) {
       clock.mockReturnValue(t0 + i * 16 * 60_000);
-      expect((await login(app, 'fay', 'nope', `10.0.0.${i}`)).status).toBe(401);
+      expect((await login(app, 'fay', 'nope', '10.0.0.1')).status).toBe(401);
     }
   });
 });

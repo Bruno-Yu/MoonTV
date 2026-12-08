@@ -16,6 +16,15 @@ export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const ip = getClientIp(request);
 
+  // CSRF：改变状态的 API 请求必须来自本站页面。SameSite=Strict 挡不住
+  // 同站的其他子网域，所以再检查 Sec-Fetch-Site 与 Origin。
+  if (pathname.startsWith('/api/') && isCrossSiteWrite(request)) {
+    return new NextResponse(JSON.stringify({ error: 'Forbidden' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   // 登录接口单独处理：速率限制（5 req/60s/IP），然后放行
   if (pathname === '/api/login') {
     const result = checkRateLimit(`${ip}:login`, 5, 60_000);
@@ -36,7 +45,10 @@ export async function middleware(request: NextRequest) {
 
   // 邀请链接 /invite/<token> → 静态页 /invite（token 由页面从网址读取）
   if (pathname.startsWith('/invite/')) {
-    return NextResponse.rewrite(new URL('/invite', request.url));
+    const res = NextResponse.rewrite(new URL('/invite', request.url));
+    // the token is in the path: never send it on as a Referer
+    res.headers.set('Referrer-Policy', 'no-referrer');
+    return res;
   }
 
   // 跳过不需要认证的路径
@@ -125,6 +137,30 @@ export async function middleware(request: NextRequest) {
 }
 
 // ---- 辅助函数 ----
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * A state-changing request that a browser marked as coming from another
+ * site (or another subdomain), or whose Origin is not this host. Requests
+ * without either header (curl, the TV app's native calls) are not browser
+ * CSRF and pass.
+ */
+function isCrossSiteWrite(request: NextRequest): boolean {
+  if (SAFE_METHODS.has(request.method)) return false;
+  const site = request.headers.get('sec-fetch-site');
+  if (site && site !== 'same-origin' && site !== 'none') return true;
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  let host: string;
+  try {
+    host = new URL(origin).host;
+  } catch {
+    return true;
+  }
+  const allowed = [request.headers.get('host'), request.nextUrl.host];
+  return !allowed.includes(host);
+}
 
 function tooManyRequests(retryAfter: number): NextResponse {
   return new NextResponse(JSON.stringify({ error: 'Too many requests' }), {

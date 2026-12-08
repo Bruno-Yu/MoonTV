@@ -18,3 +18,12 @@
 - [x] 2.6 Tests: authorization matrix, invite flow.
 - [x] 2.7 `pnpm test:ci`, `pnpm run pages:build`, browser walkthrough on local D1.
 - [ ] 2.8 Bruno: deploy decision; after deploy every user signs in once (old cookies are rejected).
+
+## Layer 3 — hardening (`Bruno-Yu/acct-3-hardening`)
+
+- [x] 3.1 F1 session secret (env or D1-generated), F2 atomic invite redemption.
+- [x] 3.2 F3 backoff + atomic UPSERT, F6 (user, IP) lockout and CF-Connecting-IP only.
+- [x] 3.3 F4 registration closed in D1, F5 enumeration and timing, F7 route-level session checks and fresh admin state.
+- [x] 3.4 F8 CSRF origin check, POST-only reset, no unauthenticated admin_config writes; config loaded per request.
+- [x] 3.5 F9 rollback docs and guarded SQL, F10 history filter and throttle pruning, F11 bounds, owner name, server-side logout, token out of query strings.
+- [x] 3.6 `account-hardening.test.ts` (each test fails on 8fcb7e8), `pnpm test:ci`, `pnpm run pages:build`, browser walkthrough on local D1.

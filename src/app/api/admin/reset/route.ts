@@ -7,7 +7,9 @@ import { resetConfig } from '@/lib/config';
 
 export const runtime = 'edge';
 
-export async function GET(request: NextRequest) {
+// POST only: a destructive reset must not be reachable by a GET (links,
+// prefetch). Owner only, checked against D1 (fresh) by resolveCaller.
+export async function POST(request: NextRequest) {
   const storageType = process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage';
   if (storageType === 'localstorage') {
     return NextResponse.json(
@@ -18,13 +20,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const caller = await resolveCaller(request);
+  const caller = await resolveCaller(request, { fresh: true });
   if (!caller) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   if (caller.role !== 'owner') {
-    return NextResponse.json({ error: '仅支持站长重置配置' }, { status: 401 });
+    return NextResponse.json({ error: '仅支持站长重置配置' }, { status: 403 });
   }
 
   try {

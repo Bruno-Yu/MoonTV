@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 
-import { getAvailableApiSites, getCacheTime } from '@/lib/config';
+import {
+  ensureConfigLoaded,
+  getAvailableApiSites,
+  getCacheTime,
+} from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
 
 import { zhConverter } from '@/app/search/zh-converter';
@@ -9,6 +13,7 @@ export const runtime = 'edge';
 
 // OrionTV 兼容接口
 export async function GET(request: Request) {
+  await ensureConfigLoaded();
   const { searchParams } = new URL(request.url);
   const query = searchParams.get('q');
   const resourceId = searchParams.get('resourceId');

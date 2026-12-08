@@ -1,17 +1,23 @@
 /**
  * Login throttling policy (pure functions; storage lives in account.store).
  *
- * Failed logins are counted per username and per client IP. Counters live in
- * D1 so every isolate sees the same numbers; the in-memory limiter in the
- * middleware (5 requests/min/IP) stays in front as a cheap first line.
+ * Failed logins are counted per (username, client IP) and, more loosely, per
+ * client IP. Counters live in D1 so every isolate sees the same numbers; the
+ * in-memory limiter in the middleware (5 requests/min/IP) stays in front as
+ * a cheap first line. Keying the strict counter on the pair means a friend
+ * guessing the owner's password locks only their own IP out of that
+ * account, not the owner logging in from elsewhere.
  *
- * - A failure more than WINDOW_MS after the previous one starts a new count.
+ * - A failure more than WINDOW_MS after the previous failure, or after the
+ *   end of the last lock if that is later, starts a new count. (Measuring
+ *   only from the previous failure reset the count after any lock longer
+ *   than the window, so the 32/60-minute steps were unreachable.)
  * - At `max` failures the key is locked for 1 min, and each further failure
  *   (after the lock ends, within the window) doubles it, up to 60 min.
  * - Attempts during a lock are refused before the password is checked and
  *   do not extend the lock.
- * - A successful login clears the username counter, not the IP counter, so a
- *   valid account cannot be used to reset an IP that is guessing others.
+ * - A successful login clears the (username, IP) counter, not the IP
+ *   counter, so a valid account cannot reset an IP that is guessing others.
  */
 
 export const WINDOW_MS = 15 * 60_000;
@@ -26,8 +32,9 @@ export interface ThrottleRow {
   locked_until: number;
 }
 
-export function userKey(username: string): string {
-  return `user:${username}`;
+/** Strict counter: this username from this IP. */
+export function userKey(username: string, ip: string): string {
+  return `user:${username}|ip:${ip}`;
 }
 
 export function ipKey(ip: string): string {
@@ -45,7 +52,9 @@ export function nextFailure(
   max: number
 ): ThrottleRow {
   const failures =
-    row && now - row.last_failure_at < WINDOW_MS ? row.failures + 1 : 1;
+    row && now - Math.max(row.last_failure_at, row.locked_until) < WINDOW_MS
+      ? row.failures + 1
+      : 1;
   const locked_until =
     failures >= max
       ? now + Math.min(BASE_LOCK_MS * 2 ** (failures - max), MAX_LOCK_MS)
