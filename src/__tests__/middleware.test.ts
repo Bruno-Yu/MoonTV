@@ -122,7 +122,7 @@ describe('database mode', () => {
     expect((await mw(request('/', { cookie: noUser }))).status).toBe(307);
   });
 
-  it('limits admin APIs to 10 requests per minute per IP', async () => {
+  it('limits admin APIs to 60 requests per minute per IP', async () => {
     const mw = load(env);
     const cookie = await userCookie('boss', 'site-secret');
     const call = (ip: string) =>
@@ -132,7 +132,7 @@ describe('database mode', () => {
           headers: { 'cf-connecting-ip': ip },
         })
       );
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 60; i++) {
       expect(passed(await call('1.1.1.1'))).toBe(true);
     }
     const blocked = await call('1.1.1.1');
@@ -162,8 +162,18 @@ describe('public paths', () => {
     // The service worker and its offline page are fetched before login.
     '/sw.js?v=abc',
     '/offline.html',
+    // Invite sign-up: the friend has no account yet; the token is the secret.
+    '/invite',
+    '/api/invite?token=abc',
   ])('%s needs no login', async (path) => {
     expect(passed(await load(env)(request(path)))).toBe(true);
+  });
+
+  it('serves invite links /invite/<token> from the static /invite page', async () => {
+    const res = await load(env)(request('/invite/abc_DEF-123'));
+    expect(res.headers.get('x-middleware-rewrite')).toBe(
+      'http://localhost/invite'
+    );
   });
 
   it('protects pages and user-data APIs', async () => {
@@ -194,6 +204,8 @@ describe('public paths', () => {
     ['/api/registerX', 401],
     ['/api/auth/meX', 401],
     ['/loginX', 307],
+    ['/api/inviteX', 401],
+    ['/inviteX', 307],
   ])('%s is not public just because it shares a prefix', async (path, code) => {
     expect((await load(env)(request(path))).status).toBe(code);
   });
@@ -213,6 +225,7 @@ describe('public paths', () => {
     'register',
     'logout',
     'login',
+    'invite',
   ]);
   function apiRoutes(dir = path.join(process.cwd(), 'src/app/api'), base = '') {
     const out: string[] = [];
@@ -234,6 +247,10 @@ describe('public paths', () => {
         'searchhistory',
         'migrate',
         'admin/user',
+        'admin/invites',
+        'admin/logins',
+        'account',
+        'account/password',
       ])
     );
   });

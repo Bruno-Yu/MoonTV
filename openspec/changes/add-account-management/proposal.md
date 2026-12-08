@@ -22,11 +22,16 @@ Two stacked layers (local branches; Bruno decides on shipping):
 
 **Layer 2 — `Bruno-Yu/acct-2-management`** (stacked on layer 1)
 
-Invite links, a Traditional-Chinese Marquee-style user management screen, self-service password change, login history (90 days), and a server-side permission matrix. Detailed in `specs/account-management` on that branch.
+- `/admin` (owner/admin): users with role, status, created, last login; reset password (one-time generated password, shown once), disable/enable, delete (confirmation; removes play records, favorites, search history), promote/demote (owner only), force sign-out; invite links; direct add; full login history (owner only).
+- `/invite/<token>` (public, rewritten by the middleware to the static `/invite` page): sign up with a one-time invite.
+- `/account` (everyone): profile, password change, own recent logins, sign out.
+- APIs: `GET/POST /api/admin/user`, `GET/POST /api/admin/invites`, `GET /api/admin/logins`, `GET/POST /api/invite`, `GET /api/account`, `POST /api/account/password`.
+- Admin API rate limit raised from 10 to 60 requests/min/IP: the management page makes 3 calls per load and reloads after each action.
+- The old `/admin` site-settings form is replaced; it read and wrote the config from the browser through server-only storage and did not work in D1 mode.
 
 ## Migration
 
-Runtime and idempotent (`src/lib/d1.schema.ts`): `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN` only when `PRAGMA table_info` lacks it (a concurrent "duplicate column" is ignored), one-off backfill guarded by `schema_meta`. `schema.sql` describes a fresh database; `migrations/0001_account_security.sql` is the optional manual equivalent.
+Runtime and idempotent (`src/lib/d1.schema.ts`): `CREATE TABLE IF NOT EXISTS`, `ADD COLUMN` only when `PRAGMA table_info` lacks it (a concurrent "duplicate column" is ignored), one-off backfill guarded by `schema_meta`. `schema.sql` describes a fresh database; `migrations/0001_account_security.sql` and `0002_account_management.sql` are the optional manual equivalents. Schema readiness is a per-isolate boolean, not a shared Promise: Workers must not await one request's I/O promise from another request (found on the local wrangler run, where it hung requests).
 
 ## Non-Goals
 

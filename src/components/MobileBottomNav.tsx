@@ -13,7 +13,7 @@ const navItems = [
   { icon: Search, label: '搜尋', href: '/search', match: '/search' },
   { icon: Clapperboard, label: '片庫', href: '/library', match: '/library' },
   { icon: Heart, label: '收藏', href: '/?tab=favorites', match: 'favorites' },
-  { icon: User, label: '我的', href: '/admin', match: '/admin' },
+  { icon: User, label: '我的', href: '/account', match: '/account' },
 ];
 
 export default function MobileBottomNav({ activePath }: MobileBottomNavProps) {

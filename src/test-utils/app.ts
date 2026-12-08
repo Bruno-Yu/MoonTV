@@ -41,6 +41,11 @@ export const ROUTES = [
   'admin/site',
   'admin/source',
   'admin/user',
+  'admin/invites',
+  'admin/logins',
+  'invite',
+  'account',
+  'account/password',
 ];
 
 /**

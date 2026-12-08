@@ -268,7 +268,7 @@ describe('POST /api/admin/user', () => {
       expect(
         (await post('admin/user', 'ann', { action, targetUsername: 'adam' }))
           .status
-      ).toBe(401);
+      ).toBe(403);
     }
     expect(
       (
@@ -277,7 +277,7 @@ describe('POST /api/admin/user', () => {
           targetUsername: 'uma',
         })
       ).status
-    ).toBe(401);
+    ).toBe(403);
 
     await post('admin/user', 'boss', {
       action: 'setAdmin',
@@ -362,7 +362,7 @@ describe('POST /api/admin/user', () => {
           targetUsername: 'adam',
         })
       ).status
-    ).toBe(401);
+    ).toBe(403); // signed in, not allowed
   });
 });
 

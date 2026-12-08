@@ -35,7 +35,8 @@ class Statement {
   }
   async run() {
     this.db.run(this.sql, this.params as any);
-    return { success: true };
+    // like D1: meta.changes = rows written by this statement
+    return { success: true, meta: { changes: this.db.getRowsModified() } };
   }
 }
 
